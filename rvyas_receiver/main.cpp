@@ -62,6 +62,16 @@ const std::string mqttControlBase = "SENG3030/Friday/" + mqttControllerUsername 
 const std::string mqttControlSubscribe = mqttControlBase + "subscribe";
 const std::string mqttControlUnsubscribe = mqttControlBase + "unsubscribe";
 
+// this device reports its current subscriptions here (retained, one topic per line)
+// so the control panel can show what the device is really subscribed to
+const std::string mqttSubscriptionsReport = mqtt_base + "subscriptions";
+
+// data topics the control panel told us to subscribe to; kept in RAM only,
+// so the device starts with no subscriptions after every power up
+const int maxSubscriptions = 10;
+String activeSubscriptions[maxSubscriptions];
+int activeSubscriptionCount = 0;
+
 // capture the MQTT topic form the partner's username
 // NOTE: these partner topics are no longer subscribed to directly - the device starts with
 // no data subscriptions and the control panel decides what to subscribe to. They are only
@@ -120,6 +130,11 @@ const int32_t line4Y = 120;
 void setupDisplay(void);
 void checkButtons(void);
 void restoreSubscriptions(void);
+void handleControlMessage(bool isSubscribe, byte *payload, unsigned int length);
+int findSubscription(String topic);
+void addSubscription(String topic);
+void removeSubscription(String topic);
+void publishSubscriptionList(void);
 void storePartnerValue(char *topic, byte *payload, unsigned int length);
 void drawPage(void);
 void drawValues(void);
@@ -248,7 +263,8 @@ void checkButtons(void)
 // Description: subscribes to the control panel's subscribe / unsubscribe topics
 //              for this device. Called at start up and after every reconnect,
 //              because the broker forgets subscriptions when the connection drops.
-//              No data topics are subscribed here: the device starts with none.
+//              Also re-subscribes to every data topic the control panel asked for
+//              (none right after power up) and reports the list to the panel.
 // Parameters: none
 // Return: none
 void restoreSubscriptions(void)
@@ -258,6 +274,150 @@ void restoreSubscriptions(void)
 
     Serial.print("Listening for control messages on ");
     Serial.println(mqttControlBase.c_str());
+
+    for (int i = 0; i < activeSubscriptionCount; i++)
+    {
+        client.subscribe(activeSubscriptions[i].c_str());
+    }
+
+    publishSubscriptionList();
+}
+
+// Function: handleControlMessage()
+// Description: runs a subscribe or unsubscribe command from the control panel.
+//              The message itself is the topic to (un)subscribe.
+// Parameters: bool isSubscribe - true for subscribe, false for unsubscribe
+//             byte *payload - the message (topic text, not null terminated)
+//             unsigned int length - how many bytes are in the message
+// Return: none
+void handleControlMessage(bool isSubscribe, byte *payload, unsigned int length)
+{
+    // copy the topic out first: PubSubClient reuses the same buffer for
+    // anything we send, so payload is not valid after subscribe / publish
+    String topic = "";
+    for (unsigned int i = 0; i < length; i++)
+    {
+        topic = topic + (char) payload[i];
+    }
+    topic.trim();
+
+    if (topic.length() == 0)
+    {
+        Serial.println("Control message ignored: empty topic");
+        return;
+    }
+
+    if (isSubscribe)
+    {
+        addSubscription(topic);
+    }
+    else
+    {
+        removeSubscription(topic);
+    }
+}
+
+// Function: findSubscription()
+// Description: looks for a topic in the list of active subscriptions
+// Parameters: String topic - the topic to look for
+// Return: int - its position in the list, or -1 if it is not there
+int findSubscription(String topic)
+{
+    for (int i = 0; i < activeSubscriptionCount; i++)
+    {
+        if (activeSubscriptions[i] == topic)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// Function: addSubscription()
+// Description: subscribes to a data topic and adds it to the active list,
+//              unless it is already there or the list is full
+// Parameters: String topic - the topic to subscribe to
+// Return: none
+void addSubscription(String topic)
+{
+    if (findSubscription(topic) >= 0)
+    {
+        Serial.print("Already subscribed to ");
+        Serial.println(topic);
+        publishSubscriptionList();
+        return;
+    }
+    if (activeSubscriptionCount >= maxSubscriptions)
+    {
+        Serial.print("Subscription list full, ignored ");
+        Serial.println(topic);
+        return;
+    }
+
+    if (client.subscribe(topic.c_str()))
+    {
+        activeSubscriptions[activeSubscriptionCount] = topic;
+        activeSubscriptionCount++;
+        Serial.print("Subscribed to ");
+        Serial.println(topic);
+        publishSubscriptionList();
+    }
+    else
+    {
+        Serial.print("Subscribe failed for ");
+        Serial.println(topic);
+    }
+}
+
+// Function: removeSubscription()
+// Description: unsubscribes from a data topic and removes it from the active list
+// Parameters: String topic - the topic to unsubscribe from
+// Return: none
+void removeSubscription(String topic)
+{
+    int index = findSubscription(topic);
+    if (index < 0)
+    {
+        Serial.print("Not subscribed to ");
+        Serial.println(topic);
+        publishSubscriptionList();
+        return;
+    }
+
+    client.unsubscribe(topic.c_str());
+
+    // close the gap in the list
+    for (int i = index; i < activeSubscriptionCount - 1; i++)
+    {
+        activeSubscriptions[i] = activeSubscriptions[i + 1];
+    }
+    activeSubscriptionCount--;
+    activeSubscriptions[activeSubscriptionCount] = "";
+
+    Serial.print("Unsubscribed from ");
+    Serial.println(topic);
+    publishSubscriptionList();
+}
+
+// Function: publishSubscriptionList()
+// Description: sends the active subscriptions, one per line, as a retained
+//              message so the control panel always sees the latest list.
+//              An empty list sends an empty message.
+// Parameters: none
+// Return: none
+void publishSubscriptionList(void)
+{
+    String report = "";
+    for (int i = 0; i < activeSubscriptionCount; i++)
+    {
+        if (i > 0)
+        {
+            report = report + "\n";
+        }
+        report = report + activeSubscriptions[i];
+    }
+
+    client.publish(mqttSubscriptionsReport.c_str(), (const uint8_t *)report.c_str(), report.length(), true);
 }
 
 // Function: storePartnerValue()
@@ -493,8 +653,16 @@ void connectToMQTTBroker() {
 //             byte *payload - the message itself
 //             unsigned int length - how many bytes are in the message
 // Return: none
-void mqttCallback(char *topic, byte *payload, unsigned int length) 
+void mqttCallback(char *topic, byte *payload, unsigned int length)
 {
+    // the message is a command from the control panel
+    if (mqttControlSubscribe == topic || mqttControlUnsubscribe == topic) {
+        Serial.print("Control message received on topic: ");
+        Serial.println(topic);
+        handleControlMessage(mqttControlSubscribe == topic, payload, length);
+        return;
+    }
+
     // the message is piece of audio clip
     if (mqttPartnerAudio == topic) {
         storePartnerAudio(payload, length);
