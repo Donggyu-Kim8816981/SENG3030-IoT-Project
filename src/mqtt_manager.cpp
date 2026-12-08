@@ -75,6 +75,8 @@ static void buildCommandTopics(void);
 
 static void subscribeCommandTopics(void);
 
+static void restoreSubscriptions(void);
+
 static void mqttCallback(
     char *topic,
     byte *payload,
@@ -211,9 +213,11 @@ void connectToMqttBroker(void)
                 "Connected to MQTT broker"
             );
 
-            // Command topics are required so the Control Panel
-            // can tell this device what data to subscribe to.
+            // Always restore the two Control Panel command topics
             subscribeCommandTopics();
+
+            // Restore data topics that were selected before disconnect
+            restoreSubscriptions();
         }
         else
         {
@@ -293,6 +297,48 @@ static void subscribeCommandTopics(void)
     );
 }
 
+static void restoreSubscriptions(void)
+{
+    int i;
+    int count;
+    const char *topic;
+
+    count = getSubscriptionCount();
+
+    for (i = 0; i < count; i++)
+    {
+        topic = getSubscription(i);
+
+        if (
+            topic == NULL ||
+            topic[0] == '\0'
+        )
+        {
+            continue;
+        }
+
+        if (client.subscribe(topic))
+        {
+            Serial.print(
+                "Restored subscription: "
+            );
+
+            Serial.println(
+                topic
+            );
+        }
+        else
+        {
+            Serial.print(
+                "Failed to restore subscription: "
+            );
+
+            Serial.println(
+                topic
+            );
+        }
+    }
+}
 
 static void mqttCallback(
     char *topic,
