@@ -48,6 +48,14 @@ QOS_AT_LEAST_ONCE = 1
 PREVIEW_MAX_CHARS = 60
 TOPIC_TREE_COLUMNS = ("count", "value")
 
+# last level of the control topics the devices listen to
+SUBSCRIBE_COMMAND = "subscribe"
+UNSUBSCRIBE_COMMAND = "unsubscribe"
+# last level of the topic where a device reports its current subscriptions (retained)
+SUBSCRIPTIONS_REPORT = "subscriptions"
+# a report topic looks like <root>/<day>/<device>/subscriptions
+REPORT_TOPIC_LEVELS = 4
+
 # event names passed from the MQTT thread to the GUI thread
 EVENT_CONNECTED = "connected"
 EVENT_DISCONNECTED = "disconnected"
@@ -86,6 +94,34 @@ def payload_preview(payload):
     if len(text) > PREVIEW_MAX_CHARS:
         text = text[:PREVIEW_MAX_CHARS] + "..."
     return text
+
+
+def validate_topic(topic, root_topic):
+    """
+    Function    : validate_topic()
+    Description : checks that a topic filter is safe to send to a device:
+                  not empty, inside the class root topic, and using wildcards
+                  the way MQTT requires (# only as the whole last level,
+                  + only as a whole level)
+    Parameters  : str topic - the topic filter to check
+                  str root_topic - the class root, e.g. SENG3030
+    Return      : str - an error message, or None when the topic is valid
+    """
+    if not topic:
+        return "Topic is empty."
+    if topic != topic.strip():
+        return "Topic must not start or end with spaces."
+    if not topic.startswith(root_topic + TOPIC_SEPARATOR):
+        return f"Topic must start with {root_topic}{TOPIC_SEPARATOR}"
+
+    levels = topic.split(TOPIC_SEPARATOR)
+    for index, level in enumerate(levels):
+        if MULTI_LEVEL_WILDCARD in level:
+            if level != MULTI_LEVEL_WILDCARD or index != len(levels) - 1:
+                return f"'{MULTI_LEVEL_WILDCARD}' may only be used as the whole last level."
+        if SINGLE_LEVEL_WILDCARD in level and level != SINGLE_LEVEL_WILDCARD:
+            return f"'{SINGLE_LEVEL_WILDCARD}' must fill a whole level."
+    return None
 
 
 class MqttConnection:
@@ -244,6 +280,12 @@ class ControlPanelApp:
         self.panes.pack(side="top", fill="both", expand=True, padx=6, pady=6)
         self.build_topic_tree()
 
+        # device name -> topics the panel has told it to subscribe to
+        self.tracked_subscriptions = {}
+        # device name -> topics the device itself reported (None until it reports)
+        self.reported_subscriptions = {}
+        self.build_device_panel()
+
         # start talking to the broker; events come back through the queue
         self.events = queue.Queue()
         broker = self.config["broker"]
@@ -341,6 +383,182 @@ class ControlPanelApp:
         else:
             self.selected_topic.set(node_id)
 
+    def build_device_panel(self):
+        """
+        Function    : build_device_panel()
+        Description : builds the right pane: device picker, subscribe and
+                      unsubscribe buttons, and the device's subscription list
+        Parameters  : none
+        Return      : none
+        """
+        frame = ttk.LabelFrame(self.panes, text="Device control")
+        self.panes.add(frame, weight=2)
+
+        # device picker; editable so a device not in config.json can be typed in
+        ttk.Label(frame, text="Device:").pack(anchor="w", padx=6, pady=(6, 0))
+        self.device_name = tk.StringVar(value=self.config["devices"][0] if self.config["devices"] else "")
+        self.device_picker = ttk.Combobox(frame, textvariable=self.device_name,
+                                          values=self.config["devices"])
+        self.device_picker.pack(fill="x", padx=6)
+        self.device_picker.bind("<<ComboboxSelected>>", lambda event: self.refresh_device_view())
+        self.device_picker.bind("<KeyRelease>", lambda event: self.refresh_device_view())
+
+        # shows exactly where the control messages will go
+        self.control_topic_text = tk.StringVar()
+        ttk.Label(frame, textvariable=self.control_topic_text, foreground="gray").pack(anchor="w", padx=6)
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x", padx=6, pady=6)
+        ttk.Button(buttons, text="Subscribe to selected topic",
+                   command=lambda: self.send_command(SUBSCRIBE_COMMAND, self.selected_topic.get())
+                   ).pack(side="left", expand=True, fill="x")
+        ttk.Button(buttons, text="Unsubscribe from selected topic",
+                   command=lambda: self.send_command(UNSUBSCRIBE_COMMAND, self.selected_topic.get())
+                   ).pack(side="left", expand=True, fill="x", padx=(4, 0))
+
+        # the device's subscriptions
+        self.subscription_source = tk.StringVar()
+        ttk.Label(frame, textvariable=self.subscription_source).pack(anchor="w", padx=6, pady=(6, 0))
+        self.subscription_list = tk.Listbox(frame, height=10)
+        self.subscription_list.pack(fill="both", expand=True, padx=6)
+        ttk.Button(frame, text="Unsubscribe from highlighted subscription",
+                   command=self.unsubscribe_highlighted).pack(fill="x", padx=6, pady=6)
+
+        self.refresh_device_view()
+
+    def device_base(self, device):
+        """
+        Function    : device_base()
+        Description : builds the base topic of a user, e.g. SENG3030/Friday/rvyas9611
+        Parameters  : str device - the username
+        Return      : str - the base topic
+        """
+        return TOPIC_SEPARATOR.join((self.config["root_topic"], self.config["day"], device))
+
+    def control_topic(self, device, command):
+        """
+        Function    : control_topic()
+        Description : builds the topic a control message is sent on:
+                      <root>/<day>/<controller>/<device>/<command>
+        Parameters  : str device - the device username
+                      str command - SUBSCRIBE_COMMAND or UNSUBSCRIBE_COMMAND
+        Return      : str - the control topic
+        """
+        return TOPIC_SEPARATOR.join((self.device_base(self.config["controller"]), device, command))
+
+    def current_subscriptions(self, device):
+        """
+        Function    : current_subscriptions()
+        Description : the best known subscription list of a device: what the
+                      device reported, or what the panel sent if it never reported
+        Parameters  : str device - the device username
+        Return      : (list, bool) - the topics, and True if reported by the device
+        """
+        reported = self.reported_subscriptions.get(device)
+        if reported is not None:
+            return reported, True
+        return self.tracked_subscriptions.get(device, []), False
+
+    def refresh_device_view(self):
+        """
+        Function    : refresh_device_view()
+        Description : redraws the control topic hint and the subscription list
+                      for the device currently picked
+        Parameters  : none
+        Return      : none
+        """
+        device = self.device_name.get().strip()
+        if device:
+            self.control_topic_text.set("Sends to " + self.control_topic(device, "(un)" + SUBSCRIBE_COMMAND))
+        else:
+            self.control_topic_text.set("Pick or type a device name")
+
+        topics, reported = self.current_subscriptions(device)
+        if reported:
+            self.subscription_source.set("Subscriptions (reported by device):")
+        else:
+            self.subscription_source.set("Subscriptions (sent by this panel, device has not reported):")
+
+        self.subscription_list.delete(0, "end")
+        for topic in topics:
+            self.subscription_list.insert("end", topic)
+
+    def send_command(self, command, topic):
+        """
+        Function    : send_command()
+        Description : validates the topic and sends a subscribe or unsubscribe
+                      control message to the picked device
+        Parameters  : str command - SUBSCRIBE_COMMAND or UNSUBSCRIBE_COMMAND
+                      str topic - the topic the device should (un)subscribe
+        Return      : bool - True if the message was sent
+        """
+        device = self.device_name.get().strip()
+        if not device:
+            messagebox.showwarning(WINDOW_TITLE, "Pick or type a device first.")
+            return False
+
+        error = validate_topic(topic, self.config["root_topic"])
+        if error:
+            messagebox.showwarning(WINDOW_TITLE, f"Cannot send '{topic}':\n{error}")
+            return False
+
+        if not self.mqtt.is_connected():
+            messagebox.showwarning(WINDOW_TITLE, "Not connected to the MQTT broker.")
+            return False
+
+        control_topic = self.control_topic(device, command)
+        if not self.mqtt.publish(control_topic, topic):
+            self.log(f"FAILED to send {command} {topic} to {device}")
+            return False
+        self.log(f"Sent {control_topic} <- {topic}")
+
+        # remember what we asked for, in case the device does not report back
+        tracked = self.tracked_subscriptions.setdefault(device, [])
+        if command == SUBSCRIBE_COMMAND and topic not in tracked:
+            tracked.append(topic)
+        elif command == UNSUBSCRIBE_COMMAND and topic in tracked:
+            tracked.remove(topic)
+        self.refresh_device_view()
+        return True
+
+    def unsubscribe_highlighted(self):
+        """
+        Function    : unsubscribe_highlighted()
+        Description : unsubscribes the picked device from the topic highlighted
+                      in its subscription list
+        Parameters  : none
+        Return      : none
+        """
+        highlighted = self.subscription_list.curselection()
+        if not highlighted:
+            messagebox.showinfo(WINDOW_TITLE, "Highlight a subscription in the list first.")
+            return
+        self.send_command(UNSUBSCRIBE_COMMAND, self.subscription_list.get(highlighted[0]))
+
+    def check_subscription_report(self, topic, payload):
+        """
+        Function    : check_subscription_report()
+        Description : if the message is a device's subscription report
+                      (<root>/<day>/<device>/subscriptions, one topic per line),
+                      stores it as that device's real subscription list
+        Parameters  : str topic - topic the message came in on
+                      bytes payload - raw message bytes
+        Return      : none
+        """
+        levels = topic.split(TOPIC_SEPARATOR)
+        if (len(levels) != REPORT_TOPIC_LEVELS or levels[0] != self.config["root_topic"]
+                or levels[1] != self.config["day"] or levels[3] != SUBSCRIPTIONS_REPORT):
+            return
+
+        try:
+            text = payload.decode("utf-8")
+        except UnicodeDecodeError:
+            return
+        device = levels[2]
+        self.reported_subscriptions[device] = [line.strip() for line in text.splitlines() if line.strip()]
+        if device == self.device_name.get().strip():
+            self.refresh_device_view()
+
     def set_status(self, text):
         """
         Function    : set_status()
@@ -413,6 +631,7 @@ class ControlPanelApp:
         Return      : none
         """
         self.record_topic_message(topic, payload)
+        self.check_subscription_report(topic, payload)
 
     def on_close(self):
         """
