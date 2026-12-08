@@ -13,4 +13,6 @@ int hasPartialAudio(void);
 
 void markAudioReady(void);
 
+void playReadyBeep(void);
+
 #endif

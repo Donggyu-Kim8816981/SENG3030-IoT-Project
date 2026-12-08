@@ -6,6 +6,7 @@
 #include "mqtt_manager.h"
 #include "subscription_manager.h"
 #include "message_store.h"
+#include "shake_manager.h"
 
 
 void setup(void)
@@ -34,6 +35,8 @@ void setup(void)
 
     setupAudio();
 
+    setupShakeDetection();
+
     setupWifi();
 
     setupMqtt();
@@ -49,6 +52,8 @@ void loop(void)
     updateMqtt();
 
     updateAudio();
+
+    updateShakeDetection();
 
     updateDisplay();
 }

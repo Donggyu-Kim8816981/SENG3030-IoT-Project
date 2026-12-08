@@ -1,11 +1,17 @@
 #include <M5Unified.h>
 #include <esp_heap_caps.h>
+
 #include <string.h>
 
 #include "audio_manager.h"
 
-#define AUDIO_SAMPLE_COUNT (100U * 480U)
-#define AUDIO_SAMPLE_RATE 44100U
+
+#define AUDIO_SAMPLE_COUNT \
+    (100U * 480U)
+
+#define AUDIO_SAMPLE_RATE \
+    44100U
+
 
 static int16_t *audioData = NULL;
 
@@ -13,92 +19,106 @@ static size_t audioBytesReceived = 0;
 
 static int audioReady = 0;
 
+
 void setupAudio(void)
 {
-    size_t audioBufferSize;
-
-    audioBufferSize = AUDIO_SAMPLE_COUNT * sizeof(int16_t);
-
     audioData =
         (int16_t *)heap_caps_malloc(
-            audioBufferSize,
+            AUDIO_SAMPLE_COUNT *
+            sizeof(int16_t),
             MALLOC_CAP_8BIT
         );
 
     if (audioData == NULL)
     {
-        Serial.println("Failed to allocate audio buffer");
+        Serial.println(
+            "Failed to allocate audio memory"
+        );
 
         return;
     }
 
-    memset(audioData, 0, audioBufferSize);
+    memset(
+        audioData,
+        0,
+        AUDIO_SAMPLE_COUNT *
+        sizeof(int16_t)
+    );
 
-    M5.Speaker.setVolume(255);
+    audioBytesReceived = 0;
+
+    audioReady = 0;
+
+    M5.Speaker.setVolume(
+        255
+    );
+
     M5.Speaker.begin();
+
+    Serial.println(
+        "Audio manager ready"
+    );
 }
+
 
 void storePartnerAudio(
     const byte *payload,
     unsigned int length
 )
 {
-    size_t audioBufferSize;
+    size_t maximumBytes;
 
-    if (audioData == NULL)
-    {
-        return;
-    }
-
-    audioBufferSize =
-        AUDIO_SAMPLE_COUNT *
-        sizeof(int16_t);
-
-    // Prevent buffer overflow
     if (
-        audioBytesReceived + length >
-        audioBufferSize
+        audioData == NULL ||
+        payload == NULL ||
+        length == 0
     )
     {
         return;
     }
 
+    maximumBytes =
+        AUDIO_SAMPLE_COUNT *
+        sizeof(int16_t);
+
+    // Ignore data that would exceed the audio buffer
+    if (
+        audioBytesReceived +
+        length >
+        maximumBytes
+    )
+    {
+        Serial.println(
+            "Audio buffer overflow prevented"
+        );
+
+        return;
+    }
+
     memcpy(
         ((byte *)audioData) +
-            audioBytesReceived,
+        audioBytesReceived,
         payload,
         length
     );
 
-    audioBytesReceived += length;
+    audioBytesReceived +=
+        length;
 
-    if (audioBytesReceived >= audioBufferSize)
+    // Mark the clip ready when the buffer is full
+    if (
+        audioBytesReceived >=
+        maximumBytes
+    )
     {
         audioReady = 1;
     }
 }
 
-int hasPartialAudio(void)
-{
-    if (audioBytesReceived > 0)
-    {
-        return 1;
-    }
-
-    return 0;
-}
-
-void markAudioReady(void)
-{
-    if (audioBytesReceived > 0)
-    {
-        audioReady = 1;
-    }
-}
 
 void updateAudio(void)
 {
-    if (audioReady == 0)
+    if (!audioReady)
     {
         return;
     }
@@ -122,7 +142,41 @@ void updateAudio(void)
         0
     );
 
-    // Reset for next clip
+    // Prepare for the next audio clip
     audioBytesReceived = 0;
+
     audioReady = 0;
+}
+
+
+int hasPartialAudio(void)
+{
+    if (
+        audioBytesReceived > 0
+    )
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
+
+void markAudioReady(void)
+{
+    if (
+        audioBytesReceived > 0
+    )
+    {
+        audioReady = 1;
+    }
+}
+
+
+void playReadyBeep(void)
+{
+    M5.Speaker.tone(
+        3000,
+        120
+    );
 }

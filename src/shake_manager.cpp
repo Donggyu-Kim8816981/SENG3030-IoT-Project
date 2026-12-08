@@ -1,0 +1,100 @@
+#include <M5Unified.h>
+
+#include "shake_manager.h"
+#include "display_manager.h"
+#include "audio_manager.h"
+
+#define SHAKE_THRESHOLD 2.4f
+#define SHAKE_COOLDOWN_MS 1000UL
+
+static unsigned long lastShakeTime = 0;
+
+
+void setupShakeDetection(void)
+{
+    lastShakeTime = 0;
+
+    if (M5.Imu.isEnabled())
+    {
+        Serial.println(
+            "Shake detection ready"
+        );
+    }
+    else
+    {
+        Serial.println(
+            "IMU is not available"
+        );
+    }
+}
+
+
+void updateShakeDetection(void)
+{
+    float ax;
+    float ay;
+    float az;
+
+    float movement;
+
+    unsigned long currentTime;
+
+    if (!isDisplayLocked())
+    {
+        return;
+    }
+
+    if (!M5.Imu.isEnabled())
+    {
+        return;
+    }
+
+    currentTime = millis();
+
+    if (
+        currentTime - lastShakeTime <
+        SHAKE_COOLDOWN_MS
+    )
+    {
+        return;
+    }
+
+    if (!M5.Imu.update())
+    {
+        return;
+    }
+
+    auto imuData =
+        M5.Imu.getImuData();
+
+    ax = imuData.accel.x;
+    ay = imuData.accel.y;
+    az = imuData.accel.z;
+
+    // Sum of absolute acceleration values.
+    movement =
+        fabsf(ax) +
+        fabsf(ay) +
+        fabsf(az);
+
+    if (
+        movement >=
+        SHAKE_THRESHOLD
+    )
+    {
+        lastShakeTime =
+            currentTime;
+
+        Serial.println(
+            "Shake detected"
+        );
+
+        unlockDisplay();
+
+        playReadyBeep();
+
+        Serial.println(
+            "Display unlocked - waiting for next message"
+        );
+    }
+}
