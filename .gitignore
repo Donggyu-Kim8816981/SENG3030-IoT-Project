@@ -1,0 +1,11 @@
+# PlatformIO build output and editor settings
+.pio/
+.vscode/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Local Claude Code tooling (not part of the submission)
+.claude/
+skills-lock.json
