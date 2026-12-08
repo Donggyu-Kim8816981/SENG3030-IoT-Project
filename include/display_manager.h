@@ -1,14 +1,20 @@
 #ifndef DISPLAY_MANAGER_H
 #define DISPLAY_MANAGER_H
 
+#include <stdint.h>
+
 void setupDisplay(void);
 
-void checkButtons(void);
+void showConnectingMessage(void);
 
 void updateDisplay(void);
 
-void markValuesChanged(void);
+void unlockDisplay(void);
 
-void showConnectingMessage(void);
+int isDisplayLocked(void);
+
+void setDisplayBackgroundColor(
+    uint32_t color
+);
 
 #endif

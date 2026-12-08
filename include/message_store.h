@@ -9,6 +9,7 @@ typedef struct
 {
     char topic[MESSAGE_TOPIC_LENGTH];
     char value[MESSAGE_VALUE_LENGTH];
+
 } ReceivedMessage;
 
 void initializeMessageStore(void);
@@ -27,5 +28,9 @@ const ReceivedMessage *getMessage(
 const ReceivedMessage *findMessage(
     const char *topic
 );
+
+unsigned long getMessageVersion(void);
+
+int getLatestMessageIndex(void);
 
 #endif

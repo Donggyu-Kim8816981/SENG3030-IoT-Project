@@ -1,239 +1,460 @@
 #include <M5Unified.h>
+
 #include <stdio.h>
+#include <string.h>
 
 #include "display_manager.h"
-#include "sensor_data.h"
+#include "message_store.h"
 
-// Display pages
-#define PAGE_COUNT 4
 
-// Text positions
-#define TITLE_Y 15
-#define LINE1_Y 45
-#define LINE2_Y 70
-#define LINE3_Y 95
-#define LINE4_Y 120
+#define MESSAGE_AREA_TOP 28
 
-static int currentPage = 0;
+#define TOPIC_CHARS_PER_LINE 32
 
-static int pageChanged = 1;
-static int valuesChanged = 0;
+#define MAX_TOPIC_DISPLAY_CHARS 64
 
-static void drawPage(void);
-static void drawValues(void);
-static void drawLine(int32_t y, const char *text);
+#define VALUE_DISPLAY_LENGTH 48
+
+
+static int displayLocked = 0;
+
+static int activeMessageIndex = -1;
+
+static unsigned long lastSeenMessageVersion = 0;
+
+static int displayDirty = 0;
+
+static uint32_t backgroundColor = TFT_BLUE;
+
+
+static void clearMessageArea(void);
+
+static void drawCurrentMessage(void);
+
+static void buildTopicLines(
+    const char *topic,
+    char *line1,
+    char *line2
+);
+
 
 void setupDisplay(void)
 {
     M5.Display.setRotation(1);
-    M5.Display.setTextColor(GREEN);
-    M5.Display.setTextDatum(middle_center);
-    M5.Display.setFont(&fonts::FreeSansBold9pt7b);
-    M5.Display.setTextSize(1);
-    M5.Display.clear();
 
-    pageChanged = 1;
+    backgroundColor = TFT_BLUE;
+
+    M5.Display.fillScreen(
+        backgroundColor
+    );
+
+    M5.Display.setTextColor(
+        TFT_WHITE,
+        backgroundColor
+    );
+
+    M5.Display.setTextDatum(
+        middle_center
+    );
+
+    M5.Display.setTextSize(1);
+
+    displayLocked = 0;
+    activeMessageIndex = -1;
+    lastSeenMessageVersion =
+        getMessageVersion();
+
+    displayDirty = 0;
 }
+
 
 void showConnectingMessage(void)
 {
-    drawLine(LINE2_Y, "connecting");
+    clearMessageArea();
+
+    M5.Display.setTextColor(
+        TFT_WHITE,
+        backgroundColor
+    );
+
+    M5.Display.setTextDatum(
+        middle_center
+    );
+
+    M5.Display.setTextSize(1);
+
+    M5.Display.drawString(
+        "Connecting...",
+        M5.Display.width() / 2,
+        (
+            MESSAGE_AREA_TOP +
+            M5.Display.height()
+        ) / 2
+    );
+
+    displayDirty = 0;
 }
 
-void checkButtons(void)
-{
-    if (M5.BtnA.wasPressed())
-    {
-        currentPage++;
-
-        if (currentPage >= PAGE_COUNT)
-        {
-            currentPage = 0;
-        }
-
-        pageChanged = 1;
-    }
-}
-
-void markValuesChanged(void)
-{
-    valuesChanged = 1;
-}
 
 void updateDisplay(void)
 {
-    if (pageChanged)
-    {
-        drawPage();
+    unsigned long currentVersion;
+    int latestIndex;
 
-        pageChanged = 0;
-        valuesChanged = 0;
+    const ReceivedMessage *latestMessage;
+    const ReceivedMessage *activeMessage;
+
+    currentVersion =
+        getMessageVersion();
+
+    // A new MQTT message has arrived
+    if (
+        currentVersion !=
+        lastSeenMessageVersion
+    )
+    {
+        latestIndex =
+            getLatestMessageIndex();
+
+        latestMessage =
+            getMessage(
+                latestIndex
+            );
+
+        if (latestMessage != NULL)
+        {
+            // If unlocked, the new topic becomes
+            // the displayed topic
+            if (!displayLocked)
+            {
+                activeMessageIndex =
+                    latestIndex;
+
+                displayLocked = 1;
+
+                displayDirty = 1;
+            }
+
+            // If locked, only update the screen
+            // when the same topic sends new data
+            else
+            {
+                activeMessage =
+                    getMessage(
+                        activeMessageIndex
+                    );
+
+                if (
+                    activeMessage != NULL &&
+                    strcmp(
+                        activeMessage->topic,
+                        latestMessage->topic
+                    ) == 0
+                )
+                {
+                    displayDirty = 1;
+                }
+            }
+        }
+
+        lastSeenMessageVersion =
+            currentVersion;
     }
-    else if (valuesChanged)
-    {
-        drawValues();
 
-        valuesChanged = 0;
+    if (displayDirty)
+    {
+        drawCurrentMessage();
+
+        displayDirty = 0;
     }
 }
 
-static void drawPage(void)
+
+void unlockDisplay(void)
 {
-    M5.Display.clear();
-    M5.Display.setTextColor(GREEN);
+    displayLocked = 0;
 
-    if (currentPage == 0)
-    {
-        M5.Display.drawString(
-            "SHT30 Sensor  1/4",
-            120,
-            TITLE_Y
-        );
-    }
-    else if (currentPage == 1)
-    {
-        M5.Display.drawString(
-            "QMP6988 Sensor  2/4",
-            120,
-            TITLE_Y
-        );
-    }
-    else if (currentPage == 2)
-    {
-        M5.Display.drawString(
-            "Motion Sensor  3/4",
-            120,
-            TITLE_Y
-        );
-    }
-    else
-    {
-        M5.Display.drawString(
-            "Device  4/4",
-            120,
-            TITLE_Y
-        );
-    }
+    activeMessageIndex = -1;
 
-    drawValues();
+    // Keep the current screen visible.
+    // The next MQTT message will replace it.
 }
 
-static void drawValues(void)
+
+int isDisplayLocked(void)
 {
-    char line[128];
-
-    M5.Display.setTextColor(WHITE);
-
-    if (currentPage == 0)
-    {
-        snprintf(
-            line,
-            sizeof(line),
-            "Temperature: %s",
-            sensorData.shtTemperature
-        );
-
-        drawLine(LINE1_Y, line);
-
-        snprintf(
-            line,
-            sizeof(line),
-            "Humidity: %s",
-            sensorData.humidity
-        );
-
-        drawLine(LINE2_Y, line);
-    }
-    else if (currentPage == 1)
-    {
-        snprintf(
-            line,
-            sizeof(line),
-            "Temperature: %s",
-            sensorData.qmpTemperature
-        );
-
-        drawLine(LINE1_Y, line);
-
-        snprintf(
-            line,
-            sizeof(line),
-            "Pressure: %s",
-            sensorData.pressure
-        );
-
-        drawLine(LINE2_Y, line);
-
-        snprintf(
-            line,
-            sizeof(line),
-            "Altitude: %s",
-            sensorData.altitude
-        );
-
-        drawLine(LINE3_Y, line);
-    }
-    else if (currentPage == 2)
-    {
-        drawLine(
-            LINE1_Y,
-            "Accelerometer"
-        );
-
-        drawLine(
-            LINE2_Y,
-            sensorData.accel
-        );
-
-        drawLine(
-            LINE3_Y,
-            "Gyroscope"
-        );
-
-        drawLine(
-            LINE4_Y,
-            sensorData.gyro
-        );
-    }
-    else
-    {
-        snprintf(
-            line,
-            sizeof(line),
-            "Battery: %s",
-            sensorData.battery
-        );
-
-        drawLine(LINE1_Y, line);
-
-        snprintf(
-            line,
-            sizeof(line),
-            "Status: %s",
-            sensorData.status
-        );
-
-        drawLine(LINE2_Y, line);
-    }
+    return displayLocked;
 }
 
-static void drawLine(
-    int32_t y,
-    const char *text
+
+void setDisplayBackgroundColor(
+    uint32_t color
 )
 {
-    // Clear the previous text
+    if (
+        backgroundColor != color
+    )
+    {
+        backgroundColor = color;
+
+        // Part 1 may clear the whole screen
+        // when sending status changes.
+        // Redraw our message area afterwards.
+        displayDirty = 1;
+    }
+}
+
+
+static void clearMessageArea(void)
+{
+    int width;
+    int height;
+
+    width =
+        M5.Display.width();
+
+    height =
+        M5.Display.height();
+
     M5.Display.fillRect(
         0,
-        y - 12,
-        M5.Display.width(),
-        24,
-        TFT_BLACK
+        MESSAGE_AREA_TOP,
+        width,
+        height - MESSAGE_AREA_TOP,
+        backgroundColor
+    );
+}
+
+
+static void drawCurrentMessage(void)
+{
+    const ReceivedMessage *message;
+
+    char topicLine1[
+        TOPIC_CHARS_PER_LINE + 1
+    ];
+
+    char topicLine2[
+        TOPIC_CHARS_PER_LINE + 1
+    ];
+
+    char value[
+        VALUE_DISPLAY_LENGTH + 1
+    ];
+
+    int valueLength;
+
+    clearMessageArea();
+
+    M5.Display.setTextColor(
+        TFT_WHITE,
+        backgroundColor
     );
 
-    M5.Display.drawString(
-        text,
-        120,
-        y
+    M5.Display.setTextDatum(
+        middle_center
     );
+
+
+    message =
+        getMessage(
+            activeMessageIndex
+        );
+
+
+    if (message == NULL)
+    {
+        M5.Display.setTextSize(1);
+
+        M5.Display.drawString(
+            "Waiting for message",
+            M5.Display.width() / 2,
+            80
+        );
+
+        return;
+    }
+
+
+    buildTopicLines(
+        message->topic,
+        topicLine1,
+        topicLine2
+    );
+
+
+    // Topic
+    M5.Display.setTextSize(1);
+
+    if (topicLine2[0] == '\0')
+    {
+        M5.Display.drawString(
+            topicLine1,
+            M5.Display.width() / 2,
+            48
+        );
+    }
+    else
+    {
+        M5.Display.drawString(
+            topicLine1,
+            M5.Display.width() / 2,
+            42
+        );
+
+        M5.Display.drawString(
+            topicLine2,
+            M5.Display.width() / 2,
+            58
+        );
+    }
+
+
+    // Value
+    strncpy(
+        value,
+        message->value,
+        VALUE_DISPLAY_LENGTH
+    );
+
+    value[
+        VALUE_DISPLAY_LENGTH
+    ] = '\0';
+
+
+    valueLength =
+        strlen(value);
+
+
+    if (valueLength <= 18)
+    {
+        M5.Display.setTextSize(2);
+    }
+    else
+    {
+        M5.Display.setTextSize(1);
+    }
+
+
+    M5.Display.drawString(
+        value,
+        M5.Display.width() / 2,
+        98
+    );
+}
+
+
+static void buildTopicLines(
+    const char *topic,
+    char *line1,
+    char *line2
+)
+{
+    const char *start;
+
+    int topicLength;
+    int displayLength;
+    int firstLength;
+    int secondLength;
+
+
+    line1[0] = '\0';
+    line2[0] = '\0';
+
+
+    if (topic == NULL)
+    {
+        return;
+    }
+
+
+    topicLength =
+        strlen(topic);
+
+
+    start = topic;
+
+
+    // Keep the last part of long MQTT topics
+    if (
+        topicLength >
+        MAX_TOPIC_DISPLAY_CHARS
+    )
+    {
+        start =
+            topic +
+            (
+                topicLength -
+                MAX_TOPIC_DISPLAY_CHARS
+            );
+    }
+
+
+    displayLength =
+        strlen(start);
+
+
+    if (
+        displayLength <=
+        TOPIC_CHARS_PER_LINE
+    )
+    {
+        strncpy(
+            line1,
+            start,
+            TOPIC_CHARS_PER_LINE
+        );
+
+        line1[
+            TOPIC_CHARS_PER_LINE
+        ] = '\0';
+
+        return;
+    }
+
+
+    firstLength =
+        TOPIC_CHARS_PER_LINE;
+
+
+    memcpy(
+        line1,
+        start,
+        firstLength
+    );
+
+    line1[firstLength] = '\0';
+
+
+    secondLength =
+        displayLength -
+        firstLength;
+
+
+    if (
+        secondLength >
+        TOPIC_CHARS_PER_LINE
+    )
+    {
+        secondLength =
+            TOPIC_CHARS_PER_LINE;
+    }
+
+
+    memcpy(
+        line2,
+        start + firstLength,
+        secondLength
+    );
+
+    line2[secondLength] = '\0';
+
+
+    // Show that the beginning was shortened
+    if (start != topic)
+    {
+        line1[0] = '.';
+        line1[1] = '.';
+        line1[2] = '.';
+    }
 }

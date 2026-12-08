@@ -8,12 +8,18 @@ static ReceivedMessage messages[
 
 static int messageCount = 0;
 
+static unsigned long messageVersion = 0;
+
+static int latestMessageIndex = -1;
+
 
 void initializeMessageStore(void)
 {
     int i;
 
     messageCount = 0;
+    messageVersion = 0;
+    latestMessageIndex = -1;
 
     for (i = 0; i < MAX_MESSAGES; i++)
     {
@@ -38,14 +44,12 @@ int storeMessage(
         return 0;
     }
 
-    if (
-        topic[0] == '\0'
-    )
+    if (topic[0] == '\0')
     {
         return 0;
     }
 
-    // Update an existing topic.
+    // Update an existing topic
     for (i = 0; i < messageCount; i++)
     {
         if (
@@ -65,11 +69,14 @@ int storeMessage(
                 MESSAGE_VALUE_LENGTH - 1
             ] = '\0';
 
+            latestMessageIndex = i;
+            messageVersion++;
+
             return 1;
         }
     }
 
-    // Add a new topic.
+    // Add a new topic
     if (
         messageCount >=
         MAX_MESSAGES
@@ -98,7 +105,10 @@ int storeMessage(
         MESSAGE_VALUE_LENGTH - 1
     ] = '\0';
 
+    latestMessageIndex = messageCount;
+
     messageCount++;
+    messageVersion++;
 
     return 1;
 }
@@ -151,4 +161,16 @@ const ReceivedMessage *findMessage(
     }
 
     return NULL;
+}
+
+
+unsigned long getMessageVersion(void)
+{
+    return messageVersion;
+}
+
+
+int getLatestMessageIndex(void)
+{
+    return latestMessageIndex;
 }

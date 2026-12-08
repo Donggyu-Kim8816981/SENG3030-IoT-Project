@@ -7,6 +7,7 @@
 #include "subscription_manager.h"
 #include "message_store.h"
 
+
 void setup(void)
 {
     auto cfg = M5.config();
@@ -19,11 +20,13 @@ void setup(void)
         "***** Starting Setup *****"
     );
 
+
     initializeSensorData();
 
     initializeSubscriptions();
 
     initializeMessageStore();
+
 
     setupDisplay();
 
@@ -38,11 +41,10 @@ void setup(void)
     connectToMqttBroker();
 }
 
+
 void loop(void)
 {
     M5.update();
-
-    checkButtons();
 
     updateMqtt();
 
