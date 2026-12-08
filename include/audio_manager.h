@@ -5,10 +5,7 @@
 
 void setupAudio(void);
 
-void storePartnerAudio(
-    const byte *payload,
-    unsigned int length
-);
+void storePartnerAudio(const byte *payload, unsigned int length);
 
 void updateAudio(void);
 

@@ -4,6 +4,7 @@
 #include "display_manager.h"
 #include "audio_manager.h"
 #include "mqtt_manager.h"
+#include "subscription_manager.h"
 
 void setup(void)
 {
@@ -18,6 +19,8 @@ void setup(void)
     );
 
     initializeSensorData();
+
+    initializeSubscriptions();
 
     setupDisplay();
 

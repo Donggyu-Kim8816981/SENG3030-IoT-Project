@@ -17,9 +17,7 @@ void setupAudio(void)
 {
     size_t audioBufferSize;
 
-    audioBufferSize =
-        AUDIO_SAMPLE_COUNT *
-        sizeof(int16_t);
+    audioBufferSize = AUDIO_SAMPLE_COUNT * sizeof(int16_t);
 
     audioData =
         (int16_t *)heap_caps_malloc(
@@ -29,18 +27,12 @@ void setupAudio(void)
 
     if (audioData == NULL)
     {
-        Serial.println(
-            "Failed to allocate audio buffer"
-        );
+        Serial.println("Failed to allocate audio buffer");
 
         return;
     }
 
-    memset(
-        audioData,
-        0,
-        audioBufferSize
-    );
+    memset(audioData, 0, audioBufferSize);
 
     M5.Speaker.setVolume(255);
     M5.Speaker.begin();
@@ -80,10 +72,7 @@ void storePartnerAudio(
 
     audioBytesReceived += length;
 
-    if (
-        audioBytesReceived >=
-        audioBufferSize
-    )
+    if (audioBytesReceived >= audioBufferSize)
     {
         audioReady = 1;
     }
