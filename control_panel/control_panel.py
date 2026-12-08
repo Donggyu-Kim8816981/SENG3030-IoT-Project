@@ -18,7 +18,7 @@ import sys
 import time
 import tkinter as tk
 import uuid
-from tkinter import messagebox, scrolledtext
+from tkinter import messagebox, scrolledtext, ttk
 
 import paho.mqtt.client as mqtt
 
@@ -38,6 +38,16 @@ EVENT_POLL_MS = 100
 
 LOG_HEIGHT_LINES = 8
 
+# MQTT topic syntax
+TOPIC_SEPARATOR = "/"
+MULTI_LEVEL_WILDCARD = "#"
+SINGLE_LEVEL_WILDCARD = "+"
+QOS_AT_LEAST_ONCE = 1
+
+# how payloads are shown in the topic tree
+PREVIEW_MAX_CHARS = 60
+TOPIC_TREE_COLUMNS = ("count", "value")
+
 # event names passed from the MQTT thread to the GUI thread
 EVENT_CONNECTED = "connected"
 EVENT_DISCONNECTED = "disconnected"
@@ -53,6 +63,29 @@ def load_config(path):
     """
     with open(path, "r", encoding="utf-8") as config_file:
         return json.load(config_file)
+
+
+def payload_preview(payload):
+    """
+    Function    : payload_preview()
+    Description : turns a message payload into a short line for the topic tree.
+                  Binary data (such as audio bytes) is never decoded as text;
+                  it is shown only as its size.
+    Parameters  : bytes payload - the raw message
+    Return      : str - the text to show
+    """
+    try:
+        text = payload.decode("utf-8")
+    except UnicodeDecodeError:
+        return f"<{len(payload)} bytes>"
+
+    if not all(ch.isprintable() or ch in "\r\n\t" for ch in text):
+        return f"<{len(payload)} bytes>"
+
+    text = " | ".join(text.splitlines())
+    if len(text) > PREVIEW_MAX_CHARS:
+        text = text[:PREVIEW_MAX_CHARS] + "..."
+    return text
 
 
 class MqttConnection:
@@ -120,6 +153,27 @@ class MqttConnection:
         """
         return self.client.is_connected()
 
+    def subscribe(self, topic):
+        """
+        Function    : subscribe()
+        Description : subscribes the panel itself to a topic
+        Parameters  : str topic - topic filter, wildcards allowed
+        Return      : none
+        """
+        self.client.subscribe(topic, qos=QOS_AT_LEAST_ONCE)
+
+    def publish(self, topic, payload, retain=False):
+        """
+        Function    : publish()
+        Description : sends a message to the broker
+        Parameters  : str topic - where to send it
+                      str payload - the message text
+                      bool retain - True to make the broker keep the message
+        Return      : bool - True if the message was queued for sending
+        """
+        result = self.client.publish(topic, payload, qos=QOS_AT_LEAST_ONCE, retain=retain)
+        return result.rc == mqtt.MQTT_ERR_SUCCESS
+
     def on_connect(self, client, userdata, flags, reason_code, properties):
         """
         Function    : on_connect()
@@ -185,6 +239,11 @@ class ControlPanelApp:
         self.log_box = scrolledtext.ScrolledText(self.root, height=LOG_HEIGHT_LINES, state="disabled")
         self.log_box.pack(side="bottom", fill="x", padx=6, pady=(0, 4))
 
+        # left side: discovered topics, right side: device controls
+        self.panes = ttk.PanedWindow(self.root, orient="horizontal")
+        self.panes.pack(side="top", fill="both", expand=True, padx=6, pady=6)
+        self.build_topic_tree()
+
         # start talking to the broker; events come back through the queue
         self.events = queue.Queue()
         broker = self.config["broker"]
@@ -194,6 +253,93 @@ class ControlPanelApp:
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.root.after(EVENT_POLL_MS, self.process_events)
+
+    def build_topic_tree(self):
+        """
+        Function    : build_topic_tree()
+        Description : builds the left pane: a tree of every topic seen on the
+                      class root topic, with message count and latest value, and
+                      the "selected topic" box filled in when a row is clicked
+        Parameters  : none
+        Return      : none
+        """
+        frame = ttk.LabelFrame(self.panes, text=f"Topics seen on {self.config['root_topic']}/#")
+        self.panes.add(frame, weight=3)
+
+        self.topic_tree = ttk.Treeview(frame, columns=TOPIC_TREE_COLUMNS, selectmode="browse")
+        self.topic_tree.heading("#0", text="Topic")
+        self.topic_tree.heading("count", text="Messages")
+        self.topic_tree.heading("value", text="Last value")
+        self.topic_tree.column("#0", width=320)
+        self.topic_tree.column("count", width=80, anchor="e", stretch=False)
+        self.topic_tree.column("value", width=300)
+
+        scrollbar = ttk.Scrollbar(frame, orient="vertical", command=self.topic_tree.yview)
+        self.topic_tree.configure(yscrollcommand=scrollbar.set)
+
+        # the topic that subscribe / unsubscribe will use; can also be typed by hand
+        selected_row = ttk.Frame(frame)
+        selected_row.pack(side="bottom", fill="x", padx=4, pady=4)
+        ttk.Label(selected_row, text="Selected topic:").pack(side="left")
+        self.selected_topic = tk.StringVar()
+        ttk.Entry(selected_row, textvariable=self.selected_topic).pack(side="left", fill="x",
+                                                                       expand=True, padx=(4, 0))
+
+        scrollbar.pack(side="right", fill="y")
+        self.topic_tree.pack(side="left", fill="both", expand=True)
+        self.topic_tree.bind("<<TreeviewSelect>>", self.on_topic_selected)
+
+        # full topic path of a node -> message count received on exactly that topic
+        self.topic_counts = {}
+
+    def ensure_topic_node(self, topic):
+        """
+        Function    : ensure_topic_node()
+        Description : makes sure a tree row exists for the topic and for every
+                      parent level above it. Each row's id is its full topic path.
+        Parameters  : str topic - full topic, e.g. SENG3030/Friday/user/sensors/imu
+        Return      : str - the tree id of the topic's row
+        """
+        levels = topic.split(TOPIC_SEPARATOR)
+        parent = ""
+        for depth in range(len(levels)):
+            node_id = TOPIC_SEPARATOR.join(levels[:depth + 1])
+            if not self.topic_tree.exists(node_id):
+                self.topic_tree.insert(parent, "end", iid=node_id, text=levels[depth],
+                                       values=("", ""), open=depth < 2)
+            parent = node_id
+        return parent
+
+    def record_topic_message(self, topic, payload):
+        """
+        Function    : record_topic_message()
+        Description : adds the topic to the tree (if new) and updates its count
+                      and latest value
+        Parameters  : str topic - topic the message came in on
+                      bytes payload - raw message bytes
+        Return      : none
+        """
+        node_id = self.ensure_topic_node(topic)
+        self.topic_counts[topic] = self.topic_counts.get(topic, 0) + 1
+        self.topic_tree.item(node_id, values=(self.topic_counts[topic], payload_preview(payload)))
+
+    def on_topic_selected(self, event):
+        """
+        Function    : on_topic_selected()
+        Description : fills in the selected topic when a tree row is clicked.
+                      A branch selects everything below it (branch/#);
+                      a leaf selects just that one topic.
+        Parameters  : tk event (unused)
+        Return      : none
+        """
+        selection = self.topic_tree.selection()
+        if not selection:
+            return
+        node_id = selection[0]
+        if self.topic_tree.get_children(node_id):
+            self.selected_topic.set(node_id + TOPIC_SEPARATOR + MULTI_LEVEL_WILDCARD)
+        else:
+            self.selected_topic.set(node_id)
 
     def set_status(self, text):
         """
@@ -251,6 +397,12 @@ class ControlPanelApp:
         self.set_status(f"Connected to {broker['host']} as {broker['username']}")
         self.log("Connected to broker")
 
+        # listen to everything in the class so the topic list can be built;
+        # done on every connect because subscriptions are lost when the connection drops
+        listen_topic = self.config["root_topic"] + TOPIC_SEPARATOR + MULTI_LEVEL_WILDCARD
+        self.mqtt.subscribe(listen_topic)
+        self.log(f"Listening on {listen_topic}")
+
     def on_message(self, topic, payload, retained):
         """
         Function    : on_message()
@@ -260,7 +412,7 @@ class ControlPanelApp:
                       bool retained - True if this is a stored (retained) message
         Return      : none
         """
-        pass
+        self.record_topic_message(topic, payload)
 
     def on_close(self):
         """
