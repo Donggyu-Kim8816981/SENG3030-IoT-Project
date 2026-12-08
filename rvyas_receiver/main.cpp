@@ -54,7 +54,19 @@ CAUw7C29C79Fv1C5qfPrmAESrciIxpg0X40KPMbp1ZWVbd4=
 -----END CERTIFICATE-----
 )EOF";
 
+// username of the control panel whose commands this device obeys.
+// The panel sends the topic to (un)subscribe as the message on
+// SENG3030/Friday/<controller>/<this device>/subscribe or .../unsubscribe
+std::string mqttControllerUsername = "cchien0616";
+const std::string mqttControlBase = "SENG3030/Friday/" + mqttControllerUsername + "/" + mqtt_username + "/";
+const std::string mqttControlSubscribe = mqttControlBase + "subscribe";
+const std::string mqttControlUnsubscribe = mqttControlBase + "unsubscribe";
+
 // capture the MQTT topic form the partner's username
+// NOTE: these partner topics are no longer subscribed to directly - the device starts with
+// no data subscriptions and the control panel decides what to subscribe to. They are only
+// used to decide which display page a received value belongs on (to be replaced by the
+// topic-driven Device GUI).
 std::string mqttPartnerUsername = "cchien0616";
 const std::string mqttPartnerBase = "SENG3030/Friday/" + mqttPartnerUsername + "/";
 
@@ -107,7 +119,7 @@ const int32_t line4Y = 120;
 // function prototypes
 void setupDisplay(void);
 void checkButtons(void);
-void subscribePartnerData(void);
+void restoreSubscriptions(void);
 void storePartnerValue(char *topic, byte *payload, unsigned int length);
 void drawPage(void);
 void drawValues(void);
@@ -156,8 +168,8 @@ void setup()
     client.setBufferSize(1200);
     connectToMQTTBroker();
 
-    // start listening
-    subscribePartnerData();
+    // start listening for commands from the control panel
+    restoreSubscriptions();
 }
 
 // Function: loop()
@@ -173,7 +185,7 @@ void loop()
     // reconnect if the connection is lost and listen again
     if (!client.connected()) {
         connectToMQTTBroker();
-        subscribePartnerData();
+        restoreSubscriptions();
     }
     // Required for subscriptions to fire callback
     client.loop();
@@ -232,13 +244,20 @@ void checkButtons(void)
     }
 }
 
-// Function: subscribePartnerData()
-// Description: subscribes to every topic from partner's device
+// Function: restoreSubscriptions()
+// Description: subscribes to the control panel's subscribe / unsubscribe topics
+//              for this device. Called at start up and after every reconnect,
+//              because the broker forgets subscriptions when the connection drops.
+//              No data topics are subscribed here: the device starts with none.
 // Parameters: none
 // Return: none
-void subscribePartnerData(void)
+void restoreSubscriptions(void)
 {
-    client.subscribe((mqttPartnerBase + "#").c_str());
+    client.subscribe(mqttControlSubscribe.c_str());
+    client.subscribe(mqttControlUnsubscribe.c_str());
+
+    Serial.print("Listening for control messages on ");
+    Serial.println(mqttControlBase.c_str());
 }
 
 // Function: storePartnerValue()
@@ -456,7 +475,6 @@ void connectToMQTTBroker() {
         Serial.printf("Connecting to MQTT Broker as %s.....\n", client_id.c_str());
         if (client.connect(client_id.c_str(), mqtt_username.c_str(), mqtt_password.c_str())) {
             Serial.println("Connected to MQTT broker");
-            client.subscribe((mqtt_base + "#").c_str());
             // Publish message upon successful connection
             client.publish((mqtt_base + "hello").c_str(), "Hello SENG3030!");
         } else {
