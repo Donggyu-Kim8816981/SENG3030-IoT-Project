@@ -9,6 +9,7 @@
 
 #include "mqtt_manager.h"
 #include "subscription_manager.h"
+#include "message_store.h"
 #include "secrets.h"
 
 #define MQTT_BROKER \
@@ -400,6 +401,11 @@ static void mqttCallback(
 
 
     // Other messages are data from dynamically subscribed topics.
+    storeMessage(
+        topic,
+        message
+    );
+    
     Serial.print(
         "Message received on topic: "
     );

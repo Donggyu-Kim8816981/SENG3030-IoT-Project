@@ -5,6 +5,7 @@
 #include "audio_manager.h"
 #include "mqtt_manager.h"
 #include "subscription_manager.h"
+#include "message_store.h"
 
 void setup(void)
 {
@@ -21,6 +22,8 @@ void setup(void)
     initializeSensorData();
 
     initializeSubscriptions();
+
+    initializeMessageStore();
 
     setupDisplay();
 
