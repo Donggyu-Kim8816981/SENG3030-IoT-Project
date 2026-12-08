@@ -33,8 +33,6 @@ void setup(void)
     setupMqtt();
 
     connectToMqttBroker();
-
-    subscribePartnerData();
 }
 
 void loop(void)

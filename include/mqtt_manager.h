@@ -7,8 +7,6 @@ void setupMqtt(void);
 
 void connectToMqttBroker(void);
 
-void subscribePartnerData(void);
-
 void updateMqtt(void);
 
 #endif

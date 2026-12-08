@@ -8,21 +8,13 @@
 #include <string.h>
 
 #include "mqtt_manager.h"
-#include "sensor_data.h"
-#include "display_manager.h"
-#include "audio_manager.h"
+#include "subscription_manager.h"
 #include "secrets.h"
 
 #define MQTT_BROKER \
     "p07da41d.ala.us-east-1.emqxsl.com"
 
 #define MQTT_PORT 8883
-
-#define MQTT_TOPIC_ROOT \
-    "SENG3030/Friday"
-
-#define PARTNER_USERNAME \
-    "cchien0616"
 
 #define MQTT_BUFFER_SIZE 1200
 
@@ -32,7 +24,9 @@
 
 #define TOPIC_LENGTH 160
 
-#define PAYLOAD_TEXT_LENGTH 128
+// Need to change this to the username used by the Control Panel
+#define CONTROLLER_USERNAME \
+    "YOUR_CONTROLLER_USERNAME"
 
 
 static const char *caCert = R"EOF(
@@ -68,74 +62,22 @@ static PubSubClient client(
 );
 
 
-static char localBaseTopic[
+static char subscribeCommandTopic[
     TOPIC_LENGTH
 ];
 
-static char localSubscribeTopic[
-    TOPIC_LENGTH
-];
-
-static char partnerBaseTopic[
-    TOPIC_LENGTH
-];
-
-static char partnerSubscribeTopic[
-    TOPIC_LENGTH
-];
-
-static char partnerShtTemperature[
-    TOPIC_LENGTH
-];
-
-static char partnerHumidity[
-    TOPIC_LENGTH
-];
-
-static char partnerQmpTemperature[
-    TOPIC_LENGTH
-];
-
-static char partnerPressure[
-    TOPIC_LENGTH
-];
-
-static char partnerAltitude[
-    TOPIC_LENGTH
-];
-
-static char partnerAccel[
-    TOPIC_LENGTH
-];
-
-static char partnerGyro[
-    TOPIC_LENGTH
-];
-
-static char partnerBattery[
-    TOPIC_LENGTH
-];
-
-static char partnerStatus[
-    TOPIC_LENGTH
-];
-
-static char partnerAudio[
+static char unsubscribeCommandTopic[
     TOPIC_LENGTH
 ];
 
 
-static void buildTopics(void);
+static void buildCommandTopics(void);
+
+static void subscribeCommandTopics(void);
 
 static void mqttCallback(
     char *topic,
     byte *payload,
-    unsigned int length
-);
-
-static void storePartnerValue(
-    const char *topic,
-    const byte *payload,
     unsigned int length
 );
 
@@ -146,10 +88,12 @@ static int copyPayloadToText(
     unsigned int length
 );
 
-static void copyText(
-    char *destination,
-    size_t destinationSize,
-    const char *source
+static void handleSubscribeCommand(
+    const char *topic
+);
+
+static void handleUnsubscribeCommand(
+    const char *topic
 );
 
 
@@ -200,7 +144,7 @@ void setupWifi(void)
 
 void setupMqtt(void)
 {
-    buildTopics();
+    buildCommandTopics();
 
     wifiClient.setCACert(
         caCert
@@ -230,10 +174,6 @@ void connectToMqttBroker(void)
     uint8_t mac[6];
 
     char clientId[64];
-
-    char helloTopic[
-        TOPIC_LENGTH
-    ];
 
     WiFi.macAddress(mac);
 
@@ -271,22 +211,9 @@ void connectToMqttBroker(void)
                 "Connected to MQTT broker"
             );
 
-            // Keep original A4 behaviour
-            client.subscribe(
-                localSubscribeTopic
-            );
-
-            snprintf(
-                helloTopic,
-                sizeof(helloTopic),
-                "%shello",
-                localBaseTopic
-            );
-
-            client.publish(
-                helloTopic,
-                "Hello SENG3030!"
-            );
+            // Command topics are required so the Control Panel
+            // can tell this device what data to subscribe to.
+            subscribeCommandTopics();
         }
         else
         {
@@ -306,135 +233,63 @@ void connectToMqttBroker(void)
 }
 
 
-void subscribePartnerData(void)
-{
-    client.subscribe(
-        partnerSubscribeTopic
-    );
-
-    Serial.print(
-        "Subscribed to: "
-    );
-
-    Serial.println(
-        partnerSubscribeTopic
-    );
-}
-
-
 void updateMqtt(void)
 {
     if (!client.connected())
     {
         connectToMqttBroker();
-
-        subscribePartnerData();
     }
 
     client.loop();
 }
 
 
-static void buildTopics(void)
+static void buildCommandTopics(void)
 {
+    // Example:
+    // controllerUser/deviceUser/subscribe
     snprintf(
-        localBaseTopic,
-        sizeof(localBaseTopic),
-        "%s/%s/",
-        MQTT_TOPIC_ROOT,
+        subscribeCommandTopic,
+        sizeof(subscribeCommandTopic),
+        "%s/%s/subscribe",
+        CONTROLLER_USERNAME,
         MQTT_USERNAME
     );
 
     snprintf(
-        localSubscribeTopic,
-        sizeof(localSubscribeTopic),
-        "%s#",
-        localBaseTopic
+        unsubscribeCommandTopic,
+        sizeof(unsubscribeCommandTopic),
+        "%s/%s/unsubscribe",
+        CONTROLLER_USERNAME,
+        MQTT_USERNAME
+    );
+}
+
+
+static void subscribeCommandTopics(void)
+{
+    client.subscribe(
+        subscribeCommandTopic
     );
 
-    snprintf(
-        partnerBaseTopic,
-        sizeof(partnerBaseTopic),
-        "%s/%s/",
-        MQTT_TOPIC_ROOT,
-        PARTNER_USERNAME
+    client.subscribe(
+        unsubscribeCommandTopic
     );
 
-    snprintf(
-        partnerSubscribeTopic,
-        sizeof(partnerSubscribeTopic),
-        "%s#",
-        partnerBaseTopic
+    Serial.print(
+        "Listening for subscribe commands on: "
     );
 
-    snprintf(
-        partnerShtTemperature,
-        sizeof(partnerShtTemperature),
-        "%ssht_temperature",
-        partnerBaseTopic
+    Serial.println(
+        subscribeCommandTopic
     );
 
-    snprintf(
-        partnerHumidity,
-        sizeof(partnerHumidity),
-        "%shumidity",
-        partnerBaseTopic
+    Serial.print(
+        "Listening for unsubscribe commands on: "
     );
 
-    snprintf(
-        partnerQmpTemperature,
-        sizeof(partnerQmpTemperature),
-        "%sqmp_temperature",
-        partnerBaseTopic
-    );
-
-    snprintf(
-        partnerPressure,
-        sizeof(partnerPressure),
-        "%spressure",
-        partnerBaseTopic
-    );
-
-    snprintf(
-        partnerAltitude,
-        sizeof(partnerAltitude),
-        "%saltitude",
-        partnerBaseTopic
-    );
-
-    snprintf(
-        partnerAccel,
-        sizeof(partnerAccel),
-        "%saccel",
-        partnerBaseTopic
-    );
-
-    snprintf(
-        partnerGyro,
-        sizeof(partnerGyro),
-        "%sgyro",
-        partnerBaseTopic
-    );
-
-    snprintf(
-        partnerBattery,
-        sizeof(partnerBattery),
-        "%sbattery",
-        partnerBaseTopic
-    );
-
-    snprintf(
-        partnerStatus,
-        sizeof(partnerStatus),
-        "%sstatus",
-        partnerBaseTopic
-    );
-
-    snprintf(
-        partnerAudio,
-        sizeof(partnerAudio),
-        "%saudio",
-        partnerBaseTopic
+    Serial.println(
+        unsubscribeCommandTopic
     );
 }
 
@@ -445,40 +300,67 @@ static void mqttCallback(
     unsigned int length
 )
 {
+    char message[
+        TOPIC_LENGTH
+    ];
+
     unsigned int i;
 
     if (
-        strcmp(
-            topic,
-            partnerAudio
-        ) == 0
-    )
-    {
-        storePartnerAudio(
+        !copyPayloadToText(
+            message,
+            sizeof(message),
             payload,
             length
+        )
+    )
+    {
+        Serial.println(
+            "MQTT message too large"
         );
 
         return;
     }
 
-    // Sensor data arriving after audio means the clip is complete
-    if (hasPartialAudio())
+
+    if (
+        strcmp(
+            topic,
+            subscribeCommandTopic
+        ) == 0
+    )
     {
-        markAudioReady();
+        handleSubscribeCommand(
+            message
+        );
+
+        return;
     }
 
-    storePartnerValue(
-        topic,
-        payload,
-        length
-    );
 
+    if (
+        strcmp(
+            topic,
+            unsubscribeCommandTopic
+        ) == 0
+    )
+    {
+        handleUnsubscribeCommand(
+            message
+        );
+
+        return;
+    }
+
+
+    // Other messages are data from dynamically subscribed topics.
     Serial.print(
         "Message received on topic: "
     );
 
-    Serial.println(topic);
+    Serial.println(
+        topic
+    );
 
     Serial.print(
         "Message: "
@@ -503,160 +385,84 @@ static void mqttCallback(
 }
 
 
-static void storePartnerValue(
-    const char *topic,
-    const byte *payload,
-    unsigned int length
+static void handleSubscribeCommand(
+    const char *topic
 )
 {
-    char text[
-        PAYLOAD_TEXT_LENGTH
-    ];
-
     if (
-        !copyPayloadToText(
-            text,
-            sizeof(text),
-            payload,
-            length
-        )
+        topic == NULL ||
+        topic[0] == '\0'
     )
     {
         return;
     }
 
+
     if (
-        strcmp(
-            topic,
-            partnerShtTemperature
-        ) == 0
+        addSubscription(topic)
     )
     {
-        copyText(
-            sensorData.shtTemperature,
-            sizeof(sensorData.shtTemperature),
-            text
+        client.subscribe(
+            topic
+        );
+
+        Serial.print(
+            "Subscribed to data topic: "
+        );
+
+        Serial.println(
+            topic
         );
     }
-
-    else if (
-        strcmp(
-            topic,
-            partnerHumidity
-        ) == 0
-    )
-    {
-        copyText(
-            sensorData.humidity,
-            sizeof(sensorData.humidity),
-            text
-        );
-    }
-
-    else if (
-        strcmp(
-            topic,
-            partnerQmpTemperature
-        ) == 0
-    )
-    {
-        copyText(
-            sensorData.qmpTemperature,
-            sizeof(sensorData.qmpTemperature),
-            text
-        );
-    }
-
-    else if (
-        strcmp(
-            topic,
-            partnerPressure
-        ) == 0
-    )
-    {
-        copyText(
-            sensorData.pressure,
-            sizeof(sensorData.pressure),
-            text
-        );
-    }
-
-    else if (
-        strcmp(
-            topic,
-            partnerAltitude
-        ) == 0
-    )
-    {
-        copyText(
-            sensorData.altitude,
-            sizeof(sensorData.altitude),
-            text
-        );
-    }
-
-    else if (
-        strcmp(
-            topic,
-            partnerAccel
-        ) == 0
-    )
-    {
-        copyText(
-            sensorData.accel,
-            sizeof(sensorData.accel),
-            text
-        );
-    }
-
-    else if (
-        strcmp(
-            topic,
-            partnerGyro
-        ) == 0
-    )
-    {
-        copyText(
-            sensorData.gyro,
-            sizeof(sensorData.gyro),
-            text
-        );
-    }
-
-    else if (
-        strcmp(
-            topic,
-            partnerBattery
-        ) == 0
-    )
-    {
-        copyText(
-            sensorData.battery,
-            sizeof(sensorData.battery),
-            text
-        );
-    }
-
-    else if (
-        strcmp(
-            topic,
-            partnerStatus
-        ) == 0
-    )
-    {
-        copyText(
-            sensorData.status,
-            sizeof(sensorData.status),
-            text
-        );
-    }
-
     else
     {
+        Serial.println(
+            "Could not add subscription"
+        );
+    }
+}
+
+
+static void handleUnsubscribeCommand(
+    const char *topic
+)
+{
+    if (
+        topic == NULL ||
+        topic[0] == '\0'
+    )
+    {
         return;
     }
 
-    markValuesChanged();
+
+    client.unsubscribe(
+        topic
+    );
+
+
+    if (
+        removeSubscription(topic)
+    )
+    {
+        Serial.print(
+            "Unsubscribed from data topic: "
+        );
+
+        Serial.println(
+            topic
+        );
+    }
+    else
+    {
+        Serial.print(
+            "Topic was not in subscription list: "
+        );
+
+        Serial.println(
+            topic
+        );
+    }
 }
 
 
@@ -676,6 +482,7 @@ static int copyPayloadToText(
         return 0;
     }
 
+
     if (
         length >=
         destinationSize
@@ -684,40 +491,31 @@ static int copyPayloadToText(
         return 0;
     }
 
+
     memcpy(
         destination,
         payload,
         length
     );
 
+
     destination[length] = '\0';
 
-    return 1;
-}
 
-
-static void copyText(
-    char *destination,
-    size_t destinationSize,
-    const char *source
-)
-{
-    if (
-        destination == NULL ||
-        source == NULL ||
-        destinationSize == 0
+    // Remove CR/LF if the Control Panel sends them.
+    while (
+        length > 0 &&
+        (
+            destination[length - 1] == '\r' ||
+            destination[length - 1] == '\n'
+        )
     )
     {
-        return;
+        destination[length - 1] = '\0';
+
+        length--;
     }
 
-    strncpy(
-        destination,
-        source,
-        destinationSize - 1
-    );
 
-    destination[
-        destinationSize - 1
-    ] = '\0';
+    return 1;
 }
