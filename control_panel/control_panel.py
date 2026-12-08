@@ -73,6 +73,19 @@ def load_config(path):
         return json.load(config_file)
 
 
+def save_config(path, config):
+    """
+    Function    : save_config()
+    Description : writes the configuration back to the JSON file
+    Parameters  : str path - full path of the config file
+                  dict config - the configuration values
+    Return      : none
+    """
+    with open(path, "w", encoding="utf-8") as config_file:
+        json.dump(config, config_file, indent=2)
+        config_file.write("\n")
+
+
 def payload_preview(payload):
     """
     Function    : payload_preview()
@@ -424,6 +437,18 @@ class ControlPanelApp:
         ttk.Button(frame, text="Unsubscribe from highlighted subscription",
                    command=self.unsubscribe_highlighted).pack(fill="x", padx=6, pady=6)
 
+        # defaults from config.json: send them to the device, or replace them
+        defaults = ttk.LabelFrame(frame, text="Defaults (config.json)")
+        defaults.pack(fill="x", padx=6, pady=(0, 6))
+        self.defaults_text = tk.StringVar()
+        ttk.Label(defaults, textvariable=self.defaults_text, justify="left").pack(anchor="w", padx=6)
+        default_buttons = ttk.Frame(defaults)
+        default_buttons.pack(fill="x", padx=6, pady=6)
+        ttk.Button(default_buttons, text="Send defaults to device",
+                   command=self.send_defaults).pack(side="left", expand=True, fill="x")
+        ttk.Button(default_buttons, text="Save current list as defaults",
+                   command=self.save_defaults).pack(side="left", expand=True, fill="x", padx=(4, 0))
+
         self.refresh_device_view()
 
     def device_base(self, device):
@@ -482,6 +507,60 @@ class ControlPanelApp:
         self.subscription_list.delete(0, "end")
         for topic in topics:
             self.subscription_list.insert("end", topic)
+
+        device_defaults = self.config.get("default_subscriptions", {}).get(device, [])
+        if device_defaults:
+            self.defaults_text.set("\n".join(device_defaults))
+        else:
+            self.defaults_text.set("(no defaults saved for this device)")
+
+    def send_defaults(self):
+        """
+        Function    : send_defaults()
+        Description : sends a subscribe message for every default topic of the
+                      picked device that it is not already subscribed to
+        Parameters  : none
+        Return      : none
+        """
+        device = self.device_name.get().strip()
+        device_defaults = self.config.get("default_subscriptions", {}).get(device, [])
+        if not device_defaults:
+            messagebox.showinfo(WINDOW_TITLE, f"No defaults saved for '{device}'.")
+            return
+
+        current, _ = self.current_subscriptions(device)
+        for topic in device_defaults:
+            if topic not in current:
+                if not self.send_command(SUBSCRIBE_COMMAND, topic):
+                    break
+
+    def save_defaults(self):
+        """
+        Function    : save_defaults()
+        Description : stores the picked device's current subscription list as its
+                      defaults and writes config.json. A device typed in that is
+                      not yet in the device list is added to it.
+        Parameters  : none
+        Return      : none
+        """
+        device = self.device_name.get().strip()
+        if not device:
+            messagebox.showwarning(WINDOW_TITLE, "Pick or type a device first.")
+            return
+
+        current, _ = self.current_subscriptions(device)
+        self.config.setdefault("default_subscriptions", {})[device] = list(current)
+        if device not in self.config["devices"]:
+            self.config["devices"].append(device)
+            self.device_picker.configure(values=self.config["devices"])
+
+        try:
+            save_config(self.config_path, self.config)
+        except OSError as error:
+            messagebox.showerror(WINDOW_TITLE, f"Could not save {self.config_path}:\n{error}")
+            return
+        self.log(f"Saved {len(current)} default subscription(s) for {device} to {self.config_path}")
+        self.refresh_device_view()
 
     def send_command(self, command, topic):
         """

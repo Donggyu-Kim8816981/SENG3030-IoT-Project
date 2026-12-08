@@ -12,6 +12,17 @@ python control_panel.py              # uses config.json next to the script
 python control_panel.py other.json   # uses a different config file
 ```
 
+## Using the panel
+1. The panel connects and listens to `SENG3030/#`; every topic seen appears in the tree on the left
+   with its message count and last value (binary payloads show as `<N bytes>`).
+2. Click a row: a branch selects `branch/#` (everything below it), a leaf selects that exact topic.
+   The selected topic can also be edited by hand.
+3. Pick a device on the right and press **Subscribe** or **Unsubscribe**.
+   Topics must start with `SENG3030/` and `#` may only be the last level.
+4. The list shows the device's own report if it sent one, otherwise what this panel has sent.
+5. **Send defaults** subscribes the device to its defaults from `config.json`;
+   **Save current list as defaults** writes the current list back to `config.json`.
+
 ## Configuration (`config.json`)
 | Key | Meaning |
 |-----|---------|
