@@ -14,6 +14,15 @@
 
 SensorData sensorData;
 
+/*
+ * FUNCTION            : initializeValue
+ * DESCRIPTION         :
+ *     Initializes a sensor value string to the default placeholder.
+ * PARAMETERS          :
+ *     char *value : sensor value buffer to initialize
+ * RETURNS             :
+ *     void
+ */
 static void initializeValue(char *value)
 {
     strcpy(value, "--");

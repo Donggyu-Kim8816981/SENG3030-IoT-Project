@@ -526,7 +526,16 @@ static void mqttCallback(
     );
 }
 
-
+/*
+ * FUNCTION            : handleSubscribeCommand
+ * DESCRIPTION         :
+ *     Adds a requested MQTT topic to the subscription manager and
+ *     subscribes the MQTT client to that topic.
+ * PARAMETERS          :
+ *     const char *topic : MQTT topic requested by the Control Panel
+ * RETURNS             :
+ *     void
+ */
 static void handleSubscribeCommand(
     const char *topic
 )
@@ -565,12 +574,12 @@ static void handleSubscribeCommand(
 }
 
 /*
- * FUNCTION            : handleSubscribeCommand
+ * FUNCTION            : handleUnsubscribeCommand
  * DESCRIPTION         :
- *     Adds a requested MQTT topic to the subscription manager and
- *     subscribes the MQTT client to that topic.
+ *     Unsubscribes the MQTT client from the requested topic and
+ *     removes the topic from the subscription manager.
  * PARAMETERS          :
- *     const char *topic : MQTT topic requested by the Control Panel
+ *     const char *topic : MQTT topic requested for removal
  * RETURNS             :
  *     void
  */
