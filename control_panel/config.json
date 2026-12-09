@@ -1,0 +1,26 @@
+{
+  "broker": {
+    "host": "p07da41d.ala.us-east-1.emqxsl.com",
+    "port": 8883,
+    "use_tls": true,
+    "username": "cchien0616",
+    "password": "0616"
+  },
+  "root_topic": "SENG3030",
+  "day": "Friday",
+  "controller": "cchien0616",
+  "devices": [
+    "rvyas9611",
+    "cchien0616"
+  ],
+  "default_subscriptions": {
+    "rvyas9611": [
+      "SENG3030/Friday/cchien0616/sensors/#",
+      "SENG3030/Friday/cchien0616/mic/#"
+    ],
+    "cchien0616": [
+      "SENG3030/Friday/rvyas9611/sensors/#",
+      "SENG3030/Friday/rvyas9611/mic/#"
+    ]
+  }
+}

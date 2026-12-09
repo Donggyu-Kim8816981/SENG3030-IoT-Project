@@ -1,4 +1,14 @@
+# PlatformIO build output and editor settings
 .pio/
 .vscode/
 
+# Each member's own WiFi and MQTT login (copy include/secrets_example.h)
 include/secrets.h
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Local Claude Code tooling (not part of the submission)
+.claude/
+skills-lock.json
