@@ -1,3 +1,13 @@
+/*
+ * FILE                 : message_store.h
+ * PROJECT              : SENG3030 - Project Prototype
+ * PROGRAMMERS          : Ritik Vyas, Che-Ping Chien,
+ *                        Ngoc Hai Nguyen, Donggyu Kim
+ * FIRST VERSION        : 2026-12-08
+ * DESCRIPTION          :
+ *     This file defines the received MQTT message structure and
+ *     declares functions for storing and retrieving topic messages.
+ */
 #ifndef MESSAGE_STORE_H
 #define MESSAGE_STORE_H
 

@@ -1,3 +1,13 @@
+/*
+ * FILE                 : audio_manager.cpp
+ * PROJECT              : SENG3030 - Project Prototype
+ * PROGRAMMERS          : Ritik Vyas, Che-Ping Chien,
+ *                        Ngoc Hai Nguyen, Donggyu Kim
+ * FIRST VERSION        : 2026-12-08
+ * DESCRIPTION          :
+ *     This file manages audio buffer memory, received audio data,
+ *     speaker playback, and the ready beep used after shake detection.
+ */
 #include <M5Unified.h>
 #include <esp_heap_caps.h>
 

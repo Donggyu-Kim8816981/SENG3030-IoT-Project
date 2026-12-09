@@ -1,3 +1,14 @@
+/*
+ * FILE                 : message_store.cpp
+ * PROJECT              : SENG3030 - Project Prototype
+ * PROGRAMMERS          : Ritik Vyas, Che-Ping Chien,
+ *                        Ngoc Hai Nguyen, Donggyu Kim
+ * FIRST VERSION        : 2026-12-08
+ * DESCRIPTION          :
+ *     This file stores MQTT messages by topic and updates existing
+ *     values when additional messages arrive on the same topic.
+ *     It also tracks the most recently received message.
+ */
 #include <string.h>
 
 #include "message_store.h"

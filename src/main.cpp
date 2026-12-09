@@ -1,3 +1,16 @@
+/*
+ * FILE                 : main.cpp
+ * PROJECT              : SENG3030 - Project Prototype
+ * PROGRAMMERS          : Ritik Vyas, Che-Ping Chien,
+ *                        Ngoc Hai Nguyen, Donggyu Kim
+ * FIRST VERSION        : 2026-12-08
+ * DESCRIPTION          :
+ *     This file contains the main control logic for the IoT device.
+ *     It initializes the display, audio, MQTT communication,
+ *     subscription storage, message storage, and shake detection,
+ *     and continuously updates each component during operation.
+ */
+
 #include <M5Unified.h>
 
 #include "sensor_data.h"

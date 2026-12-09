@@ -1,3 +1,14 @@
+/*
+ * FILE                 : subscription_manager.cpp
+ * PROJECT              : SENG3030 - Project Prototype
+ * PROGRAMMERS          : Ritik Vyas, Che-Ping Chien,
+ *                        Ngoc Hai Nguyen, Donggyu Kim
+ * FIRST VERSION        : 2026-12-08
+ * DESCRIPTION          :
+ *     This file stores and manages MQTT topic subscriptions selected
+ *     by the Control Panel, including adding, removing, finding, and
+ *     retrieving subscribed topics.
+ */
 #include <string.h>
 
 #include "subscription_manager.h"

@@ -1,3 +1,15 @@
+/*
+ * FILE                 : display_manager.cpp
+ * PROJECT              : SENG3030 - Project Prototype
+ * PROGRAMMERS          : Ritik Vyas, Che-Ping Chien,
+ *                        Ngoc Hai Nguyen, Donggyu Kim
+ * FIRST VERSION        : 2026-12-08
+ * DESCRIPTION          :
+ *     This file manages the dynamic device GUI. It displays received
+ *     MQTT topics and values, updates messages from the active topic,
+ *     controls display locking, and preserves the data-sending
+ *     background colour used by the device.
+ */
 #include <M5Unified.h>
 
 #include <stdio.h>

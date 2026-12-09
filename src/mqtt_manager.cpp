@@ -1,3 +1,15 @@
+/*
+ * FILE                 : mqtt_manager.cpp
+ * PROJECT              : SENG3030 - Project Prototype
+ * PROGRAMMERS          : Ritik Vyas, Che-Ping Chien,
+ *                        Ngoc Hai Nguyen, Donggyu Kim
+ * FIRST VERSION        : 2026-12-08
+ * DESCRIPTION          :
+ *     This file manages secure Wi-Fi and MQTT communication.
+ *     It receives subscribe and unsubscribe commands from the
+ *     Control Panel, manages dynamic topic subscriptions, restores
+ *     subscriptions after reconnecting, and stores received messages.
+ */
 #include <M5Unified.h>
 
 #include <WiFi.h>

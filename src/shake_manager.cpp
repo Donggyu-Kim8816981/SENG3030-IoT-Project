@@ -1,3 +1,14 @@
+/*
+ * FILE                 : shake_manager.cpp
+ * PROJECT              : SENG3030 - Project Prototype
+ * PROGRAMMERS          : Ritik Vyas, Che-Ping Chien,
+ *                        Ngoc Hai Nguyen, Donggyu Kim
+ * FIRST VERSION        : 2026-12-08
+ * DESCRIPTION          :
+ *     This file detects device shaking using accelerometer data.
+ *     A detected shake unlocks the current display topic and triggers
+ *     an audible ready notification.
+ */
 #include <M5Unified.h>
 
 #include "shake_manager.h"

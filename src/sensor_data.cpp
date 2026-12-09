@@ -1,3 +1,13 @@
+/*
+ * FILE                 : sensor_data.cpp
+ * PROJECT              : SENG3030 - Project Prototype
+ * PROGRAMMERS          : Ritik Vyas, Che-Ping Chien,
+ *                        Ngoc Hai Nguyen, Donggyu Kim
+ * FIRST VERSION        : 2026-12-08
+ * DESCRIPTION          :
+ *     This file defines and initializes the shared sensor data
+ *     structure used by the device.
+ */
 #include <string.h>
 
 #include "sensor_data.h"
