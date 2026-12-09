@@ -15,11 +15,11 @@
   ],
   "default_subscriptions": {
     "rvyas9611": [
-      "SENG3030/Friday/cchien0616/sensors/#",
+      "SENG3030/Friday/cchien0616/sensor/#",
       "SENG3030/Friday/cchien0616/mic/#"
     ],
     "cchien0616": [
-      "SENG3030/Friday/rvyas9611/sensors/#",
+      "SENG3030/Friday/rvyas9611/sensor/#",
       "SENG3030/Friday/rvyas9611/mic/#"
     ]
   }

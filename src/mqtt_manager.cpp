@@ -8,7 +8,9 @@
  *     This file manages secure Wi-Fi and MQTT communication.
  *     It receives subscribe and unsubscribe commands from the
  *     Control Panel, manages dynamic topic subscriptions, restores
- *     subscriptions after reconnecting, and stores received messages.
+ *     subscriptions after reconnecting, reports the subscription list
+ *     back to the Control Panel, passes received audio to the audio
+ *     manager, and stores received messages.
  */
 #include <M5Unified.h>
 
@@ -22,6 +24,7 @@
 #include "mqtt_manager.h"
 #include "subscription_manager.h"
 #include "message_store.h"
+#include "audio_manager.h"
 #include "secrets.h"
 
 #define MQTT_BROKER \
@@ -29,7 +32,8 @@
 
 #define MQTT_PORT 8883
 
-#define MQTT_BUFFER_SIZE 1200
+// big enough for one 9600-byte piece of audio plus the topic (Ritik's size)
+#define MQTT_BUFFER_SIZE 10240
 
 #define MQTT_KEEP_ALIVE 60
 
@@ -37,9 +41,15 @@
 
 #define TOPIC_LENGTH 160
 
-// Need to change this to the username used by the Control Panel
-#define CONTROLLER_USERNAME \
-    "YOUR_CONTROLLER_USERNAME"
+// CONTROLLER_USERNAME (the Control Panel's username) is set in secrets.h
+
+// topic endings used for microphone clips
+#define MIC_BYTES_SUFFIX "/mic/bytes"
+#define MIC_META_SUFFIX "/mic/meta"
+
+// the subscription list report: one topic per line
+#define SUBSCRIPTION_REPORT_SIZE \
+    (MAX_SUBSCRIPTIONS * SUBSCRIPTION_TOPIC_LENGTH)
 
 
 static const char *caCert = R"EOF(
@@ -83,6 +93,10 @@ static char unsubscribeCommandTopic[
     TOPIC_LENGTH
 ];
 
+static char subscriptionReportTopic[
+    TOPIC_LENGTH
+];
+
 
 static void buildCommandTopics(void);
 
@@ -109,6 +123,13 @@ static void handleSubscribeCommand(
 
 static void handleUnsubscribeCommand(
     const char *topic
+);
+
+static void publishSubscriptionList(void);
+
+static int topicEndsWith(
+    const char *topic,
+    const char *suffix
 );
 
 /*
@@ -259,6 +280,9 @@ void connectToMqttBroker(void)
 
             // Restore data topics that were selected before disconnect
             restoreSubscriptions();
+
+            // Let the Control Panel see what this device is subscribed to
+            publishSubscriptionList();
         }
         else
         {
@@ -310,11 +334,14 @@ void updateMqtt(void)
 static void buildCommandTopics(void)
 {
     // Example:
-    // controllerUser/deviceUser/subscribe
+    // SENG3030/Friday/controllerUser/deviceUser/subscribe
+    // The SENG3030/Friday root is needed because the broker
+    // refuses topics outside of it.
     snprintf(
         subscribeCommandTopic,
         sizeof(subscribeCommandTopic),
-        "%s/%s/subscribe",
+        "%s/%s/%s/subscribe",
+        MQTT_TOPIC_ROOT,
         CONTROLLER_USERNAME,
         MQTT_USERNAME
     );
@@ -322,8 +349,18 @@ static void buildCommandTopics(void)
     snprintf(
         unsubscribeCommandTopic,
         sizeof(unsubscribeCommandTopic),
-        "%s/%s/unsubscribe",
+        "%s/%s/%s/unsubscribe",
+        MQTT_TOPIC_ROOT,
         CONTROLLER_USERNAME,
+        MQTT_USERNAME
+    );
+
+    // SENG3030/Friday/deviceUser/subscriptions
+    snprintf(
+        subscriptionReportTopic,
+        sizeof(subscriptionReportTopic),
+        "%s/%s/subscriptions",
+        MQTT_TOPIC_ROOT,
         MQTT_USERNAME
     );
 }
@@ -442,6 +479,36 @@ static void mqttCallback(
     ];
 
     unsigned int i;
+
+    // Audio pieces are raw bytes and far larger than a text message,
+    // so they go straight to the audio manager and are never stored
+    // as text.
+    if (
+        topicEndsWith(
+            topic,
+            MIC_BYTES_SUFFIX
+        )
+    )
+    {
+        storePartnerAudio(
+            payload,
+            length
+        );
+
+        return;
+    }
+
+    // The meta message is sent after the last piece, so the clip
+    // is complete. It is also stored below so the GUI shows it.
+    if (
+        topicEndsWith(
+            topic,
+            MIC_META_SUFFIX
+        )
+    )
+    {
+        markAudioReady();
+    }
 
     if (
         !copyPayloadToText(
@@ -571,6 +638,8 @@ static void handleSubscribeCommand(
             "Could not add subscription"
         );
     }
+
+    publishSubscriptionList();
 }
 
 /*
@@ -623,6 +692,182 @@ static void handleUnsubscribeCommand(
             topic
         );
     }
+
+    publishSubscriptionList();
+}
+
+/*
+ * FUNCTION            : publishSubscriptionList
+ * DESCRIPTION         :
+ *     Publishes the topics this device is subscribed to, one per
+ *     line, as a retained message on
+ *     SENG3030/Friday/<device>/subscriptions so the Control Panel
+ *     always shows the device's real subscription list.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
+static void publishSubscriptionList(void)
+{
+    static char report[
+        SUBSCRIPTION_REPORT_SIZE
+    ];
+
+    size_t used;
+    size_t topicLength;
+    int i;
+    int count;
+    const char *topic;
+
+    used = 0;
+    count = getSubscriptionCount();
+
+    for (i = 0; i < count; i++)
+    {
+        topic = getSubscription(i);
+
+        if (
+            topic == NULL ||
+            topic[0] == '\0'
+        )
+        {
+            continue;
+        }
+
+        topicLength = strlen(topic);
+
+        // topic + newline must still fit
+        if (
+            used + topicLength + 1 >
+            sizeof(report)
+        )
+        {
+            break;
+        }
+
+        if (used > 0)
+        {
+            report[used] = '\n';
+            used++;
+        }
+
+        memcpy(
+            report + used,
+            topic,
+            topicLength
+        );
+
+        used += topicLength;
+    }
+
+    client.publish(
+        subscriptionReportTopic,
+        (const uint8_t *)report,
+        used,
+        true
+    );
+}
+
+/*
+ * FUNCTION            : topicEndsWith
+ * DESCRIPTION         :
+ *     Checks whether an MQTT topic ends with the given text, used to
+ *     recognise microphone topics from any device.
+ * PARAMETERS          :
+ *     const char *topic  : topic to check
+ *     const char *suffix : ending to look for
+ * RETURNS             :
+ *     int : 1 if the topic ends with the suffix, otherwise 0
+ */
+static int topicEndsWith(
+    const char *topic,
+    const char *suffix
+)
+{
+    size_t topicLength;
+    size_t suffixLength;
+
+    topicLength = strlen(topic);
+    suffixLength = strlen(suffix);
+
+    if (suffixLength > topicLength)
+    {
+        return 0;
+    }
+
+    if (
+        strcmp(
+            topic + topicLength - suffixLength,
+            suffix
+        ) == 0
+    )
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
+/*
+ * FUNCTION            : isMqttConnected
+ * DESCRIPTION         :
+ *     Tells other modules whether the MQTT client is connected.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     int : 1 if connected, otherwise 0
+ */
+int isMqttConnected(void)
+{
+    return client.connected() ? 1 : 0;
+}
+
+/*
+ * FUNCTION            : publishMqttText
+ * DESCRIPTION         :
+ *     Publishes a text message through the shared MQTT client.
+ *     Used by the sensor and microphone modules.
+ * PARAMETERS          :
+ *     const char *topic : topic to publish on
+ *     const char *text  : null terminated message text
+ * RETURNS             :
+ *     int : 1 if the message was sent, otherwise 0
+ */
+int publishMqttText(
+    const char *topic,
+    const char *text
+)
+{
+    return client.publish(
+        topic,
+        text
+    ) ? 1 : 0;
+}
+
+/*
+ * FUNCTION            : publishMqttBytes
+ * DESCRIPTION         :
+ *     Publishes raw bytes (such as audio) through the shared MQTT
+ *     client.
+ * PARAMETERS          :
+ *     const char *topic       : topic to publish on
+ *     const uint8_t *payload  : bytes to send
+ *     unsigned int length     : number of bytes to send
+ * RETURNS             :
+ *     int : 1 if the message was sent, otherwise 0
+ */
+int publishMqttBytes(
+    const char *topic,
+    const uint8_t *payload,
+    unsigned int length
+)
+{
+    return client.publish(
+        topic,
+        payload,
+        length
+    ) ? 1 : 0;
 }
 
 /*

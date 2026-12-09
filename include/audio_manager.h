@@ -6,7 +6,8 @@
  * FIRST VERSION        : 2026-12-08
  * DESCRIPTION          :
  *     This file declares the functions used to manage received audio
- *     data, speaker playback, and the ready notification beep.
+ *     data, speaker playback, the ready notification beep, and the
+ *     switching between the microphone and the speaker.
  */
 #ifndef AUDIO_MANAGER_H
 #define AUDIO_MANAGER_H
@@ -24,5 +25,13 @@ int hasPartialAudio(void);
 void markAudioReady(void);
 
 void playReadyBeep(void);
+
+int isAudioBusy(void);
+
+int isMicOn(void);
+
+void turnOnSpeaker(void);
+
+void turnOnMic(void);
 
 #endif

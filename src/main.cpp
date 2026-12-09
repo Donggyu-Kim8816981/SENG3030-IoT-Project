@@ -6,9 +6,10 @@
  * FIRST VERSION        : 2026-12-08
  * DESCRIPTION          :
  *     This file contains the main control logic for the IoT device.
- *     It initializes the display, audio, MQTT communication,
- *     subscription storage, message storage, and shake detection,
- *     and continuously updates each component during operation.
+ *     It initializes the display, sensor publishing, microphone,
+ *     audio, MQTT communication, subscription storage, message
+ *     storage, and shake detection, and continuously updates each
+ *     component during operation.
  */
 
 #include <M5Unified.h>
@@ -20,13 +21,16 @@
 #include "subscription_manager.h"
 #include "message_store.h"
 #include "shake_manager.h"
+#include "sensor_publisher.h"
+#include "mic_manager.h"
 
 /*
  * FUNCTION            : setup
  * DESCRIPTION         :
  *     Initializes the device hardware and software components,
- *     including the display, audio, shake detection, Wi-Fi, MQTT,
- *     subscription storage, and message storage.
+ *     including the display, sensor publishing, microphone, audio,
+ *     shake detection, Wi-Fi, MQTT, subscription storage, and
+ *     message storage.
  * PARAMETERS          :
  *     None
  * RETURNS             :
@@ -54,9 +58,14 @@ void setup(void)
 
     setupDisplay();
 
+    // status bar and green / blue background
+    setupSensorPublisher();
+
     showConnectingMessage();
 
     setupAudio();
+
+    setupMic();
 
     setupShakeDetection();
 
@@ -71,8 +80,8 @@ void setup(void)
  * FUNCTION            : loop
  * DESCRIPTION         :
  *     Continuously updates the device state by processing MQTT
- *     communication, audio playback, shake detection, and display
- *     updates.
+ *     communication, sensor publishing, microphone recording and
+ *     sending, audio playback, shake detection, and display updates.
  * PARAMETERS          :
  *     None
  * RETURNS             :
@@ -83,6 +92,10 @@ void loop(void)
     M5.update();
 
     updateMqtt();
+
+    updateSensorPublisher();
+
+    updateMic();
 
     updateAudio();
 
