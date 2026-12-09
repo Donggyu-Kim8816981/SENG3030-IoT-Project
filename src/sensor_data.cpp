@@ -19,6 +19,16 @@ static void initializeValue(char *value)
     strcpy(value, "--");
 }
 
+/*
+ * FUNCTION            : initializeSensorData
+ * DESCRIPTION         :
+ *     Initializes the shared sensor data structure and resets all
+ *     stored sensor values to their default state.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void initializeSensorData(void)
 {
     initializeValue(sensorData.shtTemperature);

@@ -29,7 +29,16 @@ static size_t audioBytesReceived = 0;
 
 static int audioReady = 0;
 
-
+/*
+ * FUNCTION            : setupAudio
+ * DESCRIPTION         :
+ *     Initializes the speaker and allocates memory used to store
+ *     received audio data.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void setupAudio(void)
 {
     audioData =
@@ -70,7 +79,17 @@ void setupAudio(void)
     );
 }
 
-
+/*
+ * FUNCTION            : storePartnerAudio
+ * DESCRIPTION         :
+ *     Stores received audio bytes in the audio buffer and marks
+ *     the audio as ready when the buffer is full.
+ * PARAMETERS          :
+ *     const byte *payload   : received audio data
+ *     unsigned int length   : number of bytes received
+ * RETURNS             :
+ *     void
+ */
 void storePartnerAudio(
     const byte *payload,
     unsigned int length
@@ -125,7 +144,16 @@ void storePartnerAudio(
     }
 }
 
-
+/*
+ * FUNCTION            : updateAudio
+ * DESCRIPTION         :
+ *     Plays the stored audio data through the speaker when the
+ *     audio buffer has been marked as ready.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void updateAudio(void)
 {
     if (!audioReady)
@@ -158,7 +186,16 @@ void updateAudio(void)
     audioReady = 0;
 }
 
-
+/*
+ * FUNCTION            : hasPartialAudio
+ * DESCRIPTION         :
+ *     Checks whether any audio data is currently stored in the
+ *     audio buffer.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     int : 1 if partial audio data exists, otherwise 0
+ */
 int hasPartialAudio(void)
 {
     if (
@@ -171,7 +208,16 @@ int hasPartialAudio(void)
     return 0;
 }
 
-
+/*
+ * FUNCTION            : markAudioReady
+ * DESCRIPTION         :
+ *     Marks the currently stored audio data as ready for playback
+ *     when at least one audio byte has been received.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void markAudioReady(void)
 {
     if (
@@ -182,7 +228,16 @@ void markAudioReady(void)
     }
 }
 
-
+/*
+ * FUNCTION            : playReadyBeep
+ * DESCRIPTION         :
+ *     Plays a short beep through the speaker to indicate that the
+ *     device is ready to display the next received message.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void playReadyBeep(void)
 {
     M5.Speaker.tone(

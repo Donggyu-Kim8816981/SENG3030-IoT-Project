@@ -20,7 +20,16 @@
 
 static unsigned long lastShakeTime = 0;
 
-
+/*
+ * FUNCTION            : setupShakeDetection
+ * DESCRIPTION         :
+ *     Initializes the shake detection state and verifies that the
+ *     device IMU is available for accelerometer readings.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void setupShakeDetection(void)
 {
     lastShakeTime = 0;
@@ -39,7 +48,17 @@ void setupShakeDetection(void)
     }
 }
 
-
+/*
+ * FUNCTION            : updateShakeDetection
+ * DESCRIPTION         :
+ *     Reads accelerometer data from the IMU and detects a shake.
+ *     When a shake is detected, the display is unlocked and a ready
+ *     beep is played.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void updateShakeDetection(void)
 {
     float ax;

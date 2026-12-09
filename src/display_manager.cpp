@@ -49,7 +49,16 @@ static void buildTopicLines(
     char *line2
 );
 
-
+/*
+ * FUNCTION            : setupDisplay
+ * DESCRIPTION         :
+ *     Initializes the device display, sets the default background
+ *     colour, and resets the display locking state.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void setupDisplay(void)
 {
     M5.Display.setRotation(1);
@@ -79,7 +88,16 @@ void setupDisplay(void)
     displayDirty = 0;
 }
 
-
+/*
+ * FUNCTION            : showConnectingMessage
+ * DESCRIPTION         :
+ *     Displays a connecting message in the message area while the
+ *     device establishes its network and MQTT connections.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void showConnectingMessage(void)
 {
     clearMessageArea();
@@ -107,7 +125,16 @@ void showConnectingMessage(void)
     displayDirty = 0;
 }
 
-
+/*
+ * FUNCTION            : updateDisplay
+ * DESCRIPTION         :
+ *     Checks for newly received MQTT messages and updates the display
+ *     according to the current display locking state.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void updateDisplay(void)
 {
     unsigned long currentVersion;
@@ -181,7 +208,16 @@ void updateDisplay(void)
     }
 }
 
-
+/*
+ * FUNCTION            : unlockDisplay
+ * DESCRIPTION         :
+ *     Unlocks the current displayed topic so that the next received
+ *     MQTT message can become the active displayed message.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void unlockDisplay(void)
 {
     displayLocked = 0;
@@ -192,13 +228,31 @@ void unlockDisplay(void)
     // The next MQTT message will replace it.
 }
 
-
+/*
+ * FUNCTION            : isDisplayLocked
+ * DESCRIPTION         :
+ *     Checks whether the display is currently locked to an active
+ *     MQTT topic.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     int : 1 if the display is locked, otherwise 0
+ */
 int isDisplayLocked(void)
 {
     return displayLocked;
 }
 
-
+/*
+ * FUNCTION            : setDisplayBackgroundColor
+ * DESCRIPTION         :
+ *     Updates the background colour used by the dynamic message area
+ *     and marks the current display contents for redraw.
+ * PARAMETERS          :
+ *     uint32_t color : new display background colour
+ * RETURNS             :
+ *     void
+ */
 void setDisplayBackgroundColor(
     uint32_t color
 )
@@ -216,7 +270,16 @@ void setDisplayBackgroundColor(
     }
 }
 
-
+/*
+ * FUNCTION            : clearMessageArea
+ * DESCRIPTION         :
+ *     Clears only the portion of the screen used to display received
+ *     MQTT topic and value information.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 static void clearMessageArea(void)
 {
     int width;
@@ -237,7 +300,16 @@ static void clearMessageArea(void)
     );
 }
 
-
+/*
+ * FUNCTION            : drawCurrentMessage
+ * DESCRIPTION         :
+ *     Draws the currently active MQTT topic and its most recent value
+ *     in the device message area.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 static void drawCurrentMessage(void)
 {
     const ReceivedMessage *message;
@@ -355,7 +427,18 @@ static void drawCurrentMessage(void)
     );
 }
 
-
+/*
+ * FUNCTION            : buildTopicLines
+ * DESCRIPTION         :
+ *     Formats a long MQTT topic into up to two shorter lines so that
+ *     the topic can be displayed clearly on the device screen.
+ * PARAMETERS          :
+ *     const char *topic : MQTT topic to format
+ *     char *line1       : buffer for the first display line
+ *     char *line2       : buffer for the second display line
+ * RETURNS             :
+ *     void
+ */
 static void buildTopicLines(
     const char *topic,
     char *line1,

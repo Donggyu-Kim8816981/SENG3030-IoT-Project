@@ -23,7 +23,16 @@ static unsigned long messageVersion = 0;
 
 static int latestMessageIndex = -1;
 
-
+/*
+ * FUNCTION            : initializeMessageStore
+ * DESCRIPTION         :
+ *     Initializes the MQTT message storage and resets all stored
+ *     messages and tracking values.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void initializeMessageStore(void)
 {
     int i;
@@ -39,7 +48,17 @@ void initializeMessageStore(void)
     }
 }
 
-
+/*
+ * FUNCTION            : storeMessage
+ * DESCRIPTION         :
+ *     Stores a received MQTT topic and value. If the topic already
+ *     exists, its stored value is updated instead of adding a new entry.
+ * PARAMETERS          :
+ *     const char *topic : MQTT topic associated with the message
+ *     const char *value : message value received on the topic
+ * RETURNS             :
+ *     int : 1 if the message was stored successfully, otherwise 0
+ */
 int storeMessage(
     const char *topic,
     const char *value
@@ -124,13 +143,30 @@ int storeMessage(
     return 1;
 }
 
-
+/*
+ * FUNCTION            : getMessageCount
+ * DESCRIPTION         :
+ *     Returns the number of MQTT topic messages currently stored.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     int : number of stored messages
+ */
 int getMessageCount(void)
 {
     return messageCount;
 }
 
-
+/*
+ * FUNCTION            : getMessage
+ * DESCRIPTION         :
+ *     Retrieves a stored MQTT message using its array index.
+ * PARAMETERS          :
+ *     int index : index of the stored message to retrieve
+ * RETURNS             :
+ *     const ReceivedMessage * : pointer to the requested message,
+ *                               or NULL if the index is invalid
+ */
 const ReceivedMessage *getMessage(
     int index
 )
@@ -146,7 +182,17 @@ const ReceivedMessage *getMessage(
     return &messages[index];
 }
 
-
+/*
+ * FUNCTION            : findMessage
+ * DESCRIPTION         :
+ *     Searches the message store for a message matching the specified
+ *     MQTT topic.
+ * PARAMETERS          :
+ *     const char *topic : MQTT topic to search for
+ * RETURNS             :
+ *     const ReceivedMessage * : pointer to the matching message,
+ *                               or NULL if no match is found
+ */
 const ReceivedMessage *findMessage(
     const char *topic
 )
@@ -174,13 +220,31 @@ const ReceivedMessage *findMessage(
     return NULL;
 }
 
-
+/*
+ * FUNCTION            : getMessageVersion
+ * DESCRIPTION         :
+ *     Returns the message version counter used to detect when a new
+ *     MQTT message has been received or updated.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     unsigned long : current message version number
+ */
 unsigned long getMessageVersion(void)
 {
     return messageVersion;
 }
 
-
+/*
+ * FUNCTION            : getLatestMessageIndex
+ * DESCRIPTION         :
+ *     Returns the index of the most recently received or updated
+ *     MQTT message.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     int : index of the latest message, or -1 if no message exists
+ */
 int getLatestMessageIndex(void)
 {
     return latestMessageIndex;

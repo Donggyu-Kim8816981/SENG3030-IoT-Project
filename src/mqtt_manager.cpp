@@ -111,7 +111,16 @@ static void handleUnsubscribeCommand(
     const char *topic
 );
 
-
+/*
+ * FUNCTION            : setupWifi
+ * DESCRIPTION         :
+ *     Initializes the Wi-Fi connection using the configured network
+ *     credentials and waits until the device is connected.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void setupWifi(void)
 {
     delay(10);
@@ -156,7 +165,16 @@ void setupWifi(void)
     );
 }
 
-
+/*
+ * FUNCTION            : setupMqtt
+ * DESCRIPTION         :
+ *     Configures the MQTT client, secure network connection, broker
+ *     settings, callback function, and MQTT buffer size.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void setupMqtt(void)
 {
     buildCommandTopics();
@@ -183,7 +201,17 @@ void setupMqtt(void)
     );
 }
 
-
+/*
+ * FUNCTION            : connectToMqttBroker
+ * DESCRIPTION         :
+ *     Connects the device to the MQTT broker, subscribes to the
+ *     command topics, and restores previously active subscriptions
+ *     after a successful connection.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void connectToMqttBroker(void)
 {
     uint8_t mac[6];
@@ -249,7 +277,16 @@ void connectToMqttBroker(void)
     }
 }
 
-
+/*
+ * FUNCTION            : updateMqtt
+ * DESCRIPTION         :
+ *     Maintains the MQTT connection and processes incoming MQTT
+ *     messages. It reconnects to the broker when necessary.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void updateMqtt(void)
 {
     if (!client.connected())
@@ -260,7 +297,16 @@ void updateMqtt(void)
     client.loop();
 }
 
-
+/*
+ * FUNCTION            : buildCommandTopics
+ * DESCRIPTION         :
+ *     Builds the subscribe and unsubscribe MQTT command topic strings
+ *     using the configured controller and device usernames.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 static void buildCommandTopics(void)
 {
     // Example:
@@ -282,7 +328,16 @@ static void buildCommandTopics(void)
     );
 }
 
-
+/*
+ * FUNCTION            : subscribeCommandTopics
+ * DESCRIPTION         :
+ *     Subscribes the MQTT client to the device-specific subscribe
+ *     and unsubscribe command topics.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 static void subscribeCommandTopics(void)
 {
     client.subscribe(
@@ -310,6 +365,16 @@ static void subscribeCommandTopics(void)
     );
 }
 
+/*
+ * FUNCTION            : restoreSubscriptions
+ * DESCRIPTION         :
+ *     Re-subscribes the MQTT client to all topics currently stored
+ *     in the subscription manager after reconnecting to the broker.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 static void restoreSubscriptions(void)
 {
     int i;
@@ -353,6 +418,19 @@ static void restoreSubscriptions(void)
     }
 }
 
+/*
+ * FUNCTION            : mqttCallback
+ * DESCRIPTION         :
+ *     Processes incoming MQTT messages. Subscribe and unsubscribe
+ *     commands are handled separately, while regular data messages
+ *     are stored for use by the device display.
+ * PARAMETERS          :
+ *     char *topic            : MQTT topic on which the message arrived
+ *     byte *payload          : received MQTT payload data
+ *     unsigned int length    : number of bytes in the payload
+ * RETURNS             :
+ *     void
+ */
 static void mqttCallback(
     char *topic,
     byte *payload,
@@ -486,7 +564,16 @@ static void handleSubscribeCommand(
     }
 }
 
-
+/*
+ * FUNCTION            : handleSubscribeCommand
+ * DESCRIPTION         :
+ *     Adds a requested MQTT topic to the subscription manager and
+ *     subscribes the MQTT client to that topic.
+ * PARAMETERS          :
+ *     const char *topic : MQTT topic requested by the Control Panel
+ * RETURNS             :
+ *     void
+ */
 static void handleUnsubscribeCommand(
     const char *topic
 )
@@ -529,7 +616,19 @@ static void handleUnsubscribeCommand(
     }
 }
 
-
+/*
+ * FUNCTION            : copyPayloadToText
+ * DESCRIPTION         :
+ *     Copies an MQTT payload into a character buffer and adds a null
+ *     terminator so that the payload can be processed as text.
+ * PARAMETERS          :
+ *     char *destination       : buffer used to store the converted text
+ *     size_t destinationSize  : total size of the destination buffer
+ *     const byte *payload     : MQTT payload data to copy
+ *     unsigned int length     : number of payload bytes received
+ * RETURNS             :
+ *     int : 1 if the payload was copied successfully, otherwise 0
+ */
 static int copyPayloadToText(
     char *destination,
     size_t destinationSize,

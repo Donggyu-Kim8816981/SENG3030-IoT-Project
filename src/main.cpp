@@ -21,7 +21,17 @@
 #include "message_store.h"
 #include "shake_manager.h"
 
-
+/*
+ * FUNCTION            : setup
+ * DESCRIPTION         :
+ *     Initializes the device hardware and software components,
+ *     including the display, audio, shake detection, Wi-Fi, MQTT,
+ *     subscription storage, and message storage.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void setup(void)
 {
     auto cfg = M5.config();
@@ -57,7 +67,17 @@ void setup(void)
     connectToMqttBroker();
 }
 
-
+/*
+ * FUNCTION            : loop
+ * DESCRIPTION         :
+ *     Continuously updates the device state by processing MQTT
+ *     communication, audio playback, shake detection, and display
+ *     updates.
+ * PARAMETERS          :
+ *     None
+ * RETURNS             :
+ *     void
+ */
 void loop(void)
 {
     M5.update();
