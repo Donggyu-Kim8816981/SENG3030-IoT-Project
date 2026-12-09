@@ -26,10 +26,10 @@ Team: Ritik Vyas, Che-Ping Chien, Ngoc Hai Nguyen, Donggyu Kim
 | `audio_manager` | Plays received clips and the beep; switches between microphone and speaker |
 
 ## Device setup
-1. Copy `include/secrets_example.h` to `include/secrets.h` (git ignores it).
-2. Fill in your Wi-Fi name and password and your MQTT username and password.
+1. Open `include/secrets.h` and replace `WIFI_NAME_HERE`, `WIFI_PASSWORD_HERE`,
+   `MQTT_USERNAME_HERE` and `MQTT_PASSWORD_HERE` with your own values.
    `CONTROLLER_USERNAME` is the username the Control Panel logs in with.
-3. Build and upload with PlatformIO.
+2. Build and upload with PlatformIO.
 
 ## Buttons
 | Button | Action |
