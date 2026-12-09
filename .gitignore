@@ -6,6 +6,5 @@
 __pycache__/
 *.pyc
 
-# Local Claude Code tooling (not part of the submission)
-.claude/
-skills-lock.json
+# Local credentials
+include/secrets.h
