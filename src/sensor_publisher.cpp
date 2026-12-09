@@ -26,22 +26,21 @@
 #include "display_manager.h"
 #include "secrets.h"
 
-// I2C Pins for the external I2C port
+// external I2C port pins
 #define EXT_SDA 32
 #define EXT_SCL 33
 #define ENV_I2C_SPEED 400000U
 
-// height of the status bar at the top of the screen; the display
-// manager draws the received messages below it
+// status text position
 #define STATUS_TEXT_X 5
 #define STATUS_TEXT_Y 5
-// large enough to read from a normal distance, still inside the bar
+// readable size, fits the status bar
 #define STATUS_TEXT_SIZE 2
 
-//-------Assignment 4 variable---------------------------------
+//-------sensor timing---------------------------------
 static unsigned long lastEnvTime = 0;
 static const int Sensor_rate = 1000;
-// how often to look for an unplugged ENV unit again
+// ENV unit retry time
 static const int Env_retry_rate = 5000;
 static unsigned long lastEnvRetryTime = 0;
 static bool is_sending = true;
@@ -60,12 +59,12 @@ static const std::string mqtt_imu_gyro = mqtt_base + "sensor/imu_gyro";
 static char mqtt_buffer[40];
 static char imu_buffer[128];
 
-//--------------Sensor vairable setting-----------
+//--------------sensors-----------
 // SHT30 Humidity and Temperature I2C sensor
 static SHT3X sht3x;
 // QMP6988 Pressure and Temperature I2C sensor
 static QMP6988 qmp;
-// Flag that ENV was set up
+// true when the ENV unit is found
 static bool env_ok = false;
 //------------------------------------------------
 
@@ -167,7 +166,7 @@ static void publishHTPAB(void)
 
   if (!env_ok)
   {
-    // look for the ENV unit again every 5 sec
+    // retry every 5 s
     if (millis() - lastEnvRetryTime >= Env_retry_rate)
     {
       lastEnvRetryTime = millis();
@@ -187,7 +186,7 @@ static void publishHTPAB(void)
   }
   else
   {
-    // the unit stopped answering, it was probably unplugged
+    // ENV unit unplugged
     Serial.println("**** Unit ENV lost ****");
     env_ok = false;
     lastEnvRetryTime = millis();
@@ -227,7 +226,6 @@ static void publishIMU(void)
 
   M5.Imu.update();
   auto data = M5.Imu.getImuData();
-  // The data obtained by getImuData can be used as follows.
   float xa = data.accel.x; // accel x-axis value.
   float ya = data.accel.y; // accel y-axis value.
   float za = data.accel.z; // accel z-axis value.

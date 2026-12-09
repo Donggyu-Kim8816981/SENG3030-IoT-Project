@@ -27,7 +27,7 @@
 #include "secrets.h"
 
 //-------------audio variable----------------------------
-// ring buffer of 200 slots x 240 samples (Ritik's sizes)
+// ring buffer: 200 slots x 240 samples
 static constexpr const size_t record_number = 200;
 static constexpr const size_t record_length = 240;
 static constexpr const size_t record_size = record_number * record_length;
@@ -36,9 +36,9 @@ static size_t rec_record_idx = 2;
 static int16_t *rec_data = NULL;
 static bool is_recording = true;
 
-// a clip is sent in pieces of 20 slots (9600 bytes)
+// 20 slots (9600 bytes) per piece
 static constexpr const size_t micPieceSlots = 20;
-// the server only takes about 10 messages a second from each device
+// broker limit is about 10 messages/s
 static constexpr const unsigned long micPieceDelay = 100;
 static int micSending = 0;
 //-------------------------------------------------------
@@ -66,7 +66,7 @@ static void publishAudio(void);
  */
 void setupMic(void)
 {
-  // memory allocated for recording data
+  // recording buffer
   rec_data = (int16_t *)heap_caps_malloc(record_size * sizeof(int16_t), MALLOC_CAP_8BIT);
   if (rec_data == NULL)
   {
@@ -75,8 +75,7 @@ void setupMic(void)
   }
   memset(rec_data, 0, record_size * sizeof(int16_t));
 
-  /// Since the microphone and speaker cannot be used at the same time,
-  /// turn off the speaker here.
+  // mic and speaker can't run together
   turnOnMic();
 }
 
@@ -104,7 +103,7 @@ void updateMic(void)
 
   if (M5.BtnA.wasClicked())
   {
-    // the ring buffer is holding a clip from someone else right now
+    // buffer holds a received clip
     if (isAudioBusy())
     {
       Serial.println("Still busy with an incoming clip");
@@ -190,7 +189,7 @@ uint32_t getMicSampleRate(void)
  */
 static void recordAudio(void)
 {
-  // the mic is off while the speaker is on or a clip is coming in
+  // mic is off
   if (!isMicOn())
   {
     return;
@@ -201,8 +200,7 @@ static void recordAudio(void)
     auto data = &rec_data[rec_record_idx * record_length];
     if (M5.Mic.record(data, record_length, record_samplerate))
     {
-      // Circular buffer refresh, the reason is if click button A, device will replay, but rather than replay all the recording,
-      // just the piece of voice inside the buffer
+      // next slot, wrap to the start
       if (++rec_record_idx >= record_number)
       {
         rec_record_idx = 0;
@@ -234,20 +232,20 @@ static void publishAudio(void)
 
   micSending = 1;
 
-  // the oldest sound is in the slot that would be recorded next, so start there
+  // start at the oldest slot
   sendSlot = rec_record_idx;
   slotsSent = 0;
   bytesSent = 0;
 
   while (slotsSent < record_number)
   {
-    // wait between pieces (not before the first one)
+    // pause between pieces
     if (slotsSent > 0)
     {
       delay(micPieceDelay);
     }
 
-    // a piece is 20 slots but it stops at the end of the ring buffer and at the last slot of the clip
+    // stop at the buffer end and the clip end
     slots = micPieceSlots;
     if (sendSlot + slots > record_number)
     {
@@ -268,7 +266,7 @@ static void publishAudio(void)
       Serial.println("Failed to send a piece of audio");
     }
 
-    // move to the next piece and after the last slot go back to the first one
+    // next piece, wrap to the start
     slotsSent = slotsSent + slots;
     sendSlot = sendSlot + slots;
     if (sendSlot >= record_number)
@@ -277,7 +275,7 @@ static void publishAudio(void)
     }
   }
 
-  // print numbytes data, after the last piece so the clip is complete
+  // send numbytes after the last piece
   delay(micPieceDelay);
   sprintf(mqtt_buffer, "numbytes: %d", bytesSent);
   publishMqttText(mqtt_mic_meta.c_str(), mqtt_buffer);

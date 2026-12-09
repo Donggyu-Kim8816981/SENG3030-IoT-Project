@@ -32,7 +32,7 @@
 
 #define MQTT_PORT 8883
 
-// big enough for one 9600-byte piece of audio plus the topic (Ritik's size)
+// fits one 9600-byte audio piece
 #define MQTT_BUFFER_SIZE 10240
 
 #define MQTT_KEEP_ALIVE 60
@@ -41,13 +41,13 @@
 
 #define TOPIC_LENGTH 160
 
-// CONTROLLER_USERNAME (the Control Panel's username) is set in secrets.h
+// CONTROLLER_USERNAME is in secrets.h
 
-// topic endings used for microphone clips
+// microphone topic endings
 #define MIC_BYTES_SUFFIX "/mic/bytes"
 #define MIC_META_SUFFIX "/mic/meta"
 
-// the subscription list report: one topic per line
+// subscription report size
 #define SUBSCRIPTION_REPORT_SIZE \
     (MAX_SUBSCRIPTIONS * SUBSCRIPTION_TOPIC_LENGTH)
 
@@ -275,13 +275,13 @@ void connectToMqttBroker(void)
                 "Connected to MQTT broker"
             );
 
-            // Always restore the two Control Panel command topics
+            // Control Panel command topics
             subscribeCommandTopics();
 
-            // Restore data topics that were selected before disconnect
+            // Data topics from before the disconnect
             restoreSubscriptions();
 
-            // Let the Control Panel see what this device is subscribed to
+            // Tell the Control Panel our list
             publishSubscriptionList();
         }
         else
@@ -333,10 +333,8 @@ void updateMqtt(void)
  */
 static void buildCommandTopics(void)
 {
-    // Example:
-    // SENG3030/Friday/controllerUser/deviceUser/subscribe
-    // The SENG3030/Friday root is needed because the broker
-    // refuses topics outside of it.
+    // e.g. SENG3030/Friday/controller/device/subscribe
+    // (the broker refuses topics outside SENG3030/)
     snprintf(
         subscribeCommandTopic,
         sizeof(subscribeCommandTopic),
@@ -355,7 +353,7 @@ static void buildCommandTopics(void)
         MQTT_USERNAME
     );
 
-    // SENG3030/Friday/deviceUser/subscriptions
+    // e.g. SENG3030/Friday/device/subscriptions
     snprintf(
         subscriptionReportTopic,
         sizeof(subscriptionReportTopic),
@@ -480,9 +478,7 @@ static void mqttCallback(
 
     unsigned int i;
 
-    // Audio pieces are raw bytes and far larger than a text message,
-    // so they go straight to the audio manager and are never stored
-    // as text.
+    // Audio is raw bytes: send it to the audio manager
     if (
         topicEndsWith(
             topic,
@@ -498,8 +494,7 @@ static void mqttCallback(
         return;
     }
 
-    // The meta message is sent after the last piece, so the clip
-    // is complete. It is also stored below so the GUI shows it.
+    // Meta ends the clip; it is also shown on screen
     if (
         topicEndsWith(
             topic,
@@ -557,7 +552,7 @@ static void mqttCallback(
     }
 
 
-    // Other messages are data from dynamically subscribed topics.
+    // Data message: store it
     storeMessage(
         topic,
         message
@@ -919,7 +914,7 @@ static int copyPayloadToText(
     destination[length] = '\0';
 
 
-    // Remove CR/LF if the Control Panel sends them.
+    // Trim CR/LF
     while (
         length > 0 &&
         (

@@ -22,7 +22,7 @@ from tkinter import messagebox, scrolledtext, ttk
 
 import paho.mqtt.client as mqtt
 
-# config file sits next to this script, unless a path is given on the command line
+# default config file, next to this script
 DEFAULT_CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
 
 WINDOW_TITLE = "SENG3030 Control Panel"
@@ -33,7 +33,7 @@ MQTT_KEEPALIVE_SECONDS = 60
 RECONNECT_MIN_SECONDS = 1
 RECONNECT_MAX_SECONDS = 30
 
-# how often (ms) the GUI checks for events coming from the MQTT network thread
+# how often (ms) the GUI checks for MQTT events
 EVENT_POLL_MS = 100
 
 LOG_HEIGHT_LINES = 8
@@ -44,19 +44,19 @@ MULTI_LEVEL_WILDCARD = "#"
 SINGLE_LEVEL_WILDCARD = "+"
 QOS_AT_LEAST_ONCE = 1
 
-# how payloads are shown in the topic tree
+# topic tree display
 PREVIEW_MAX_CHARS = 60
 TOPIC_TREE_COLUMNS = ("count", "value")
 
-# last level of the control topics the devices listen to
+# control topic endings
 SUBSCRIBE_COMMAND = "subscribe"
 UNSUBSCRIBE_COMMAND = "unsubscribe"
-# last level of the topic where a device reports its current subscriptions (retained)
+# topic ending of a device's subscription report
 SUBSCRIPTIONS_REPORT = "subscriptions"
-# a report topic looks like <root>/<day>/<device>/subscriptions
+# <root>/<day>/<device>/subscriptions
 REPORT_TOPIC_LEVELS = 4
 
-# event names passed from the MQTT thread to the GUI thread
+# events from the MQTT thread to the GUI
 EVENT_CONNECTED = "connected"
 EVENT_DISCONNECTED = "disconnected"
 EVENT_MESSAGE = "message"
@@ -157,13 +157,13 @@ class MqttConnection:
         self.broker_config = broker_config
         self.events = event_queue
 
-        # a random suffix so two panels (or a restarted panel) never kick each other off
+        # random suffix so two panels don't kick each other off
         client_id = f"control-panel-{broker_config['username']}-{uuid.uuid4().hex[:8]}"
         self.client = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
                                   client_id=client_id)
         self.client.username_pw_set(broker_config["username"], broker_config["password"])
         if broker_config.get("use_tls", True):
-            # uses the operating system's trusted root certificates (DigiCert for EMQX)
+            # uses the system's trusted certificates
             self.client.tls_set()
         self.client.reconnect_delay_set(RECONNECT_MIN_SECONDS, RECONNECT_MAX_SECONDS)
 
@@ -284,22 +284,22 @@ class ControlPanelApp:
                               relief="sunken", padx=6)
         status_bar.pack(side="bottom", fill="x")
 
-        # activity log: connection changes and every control message sent
+        # activity log
         self.log_box = scrolledtext.ScrolledText(self.root, height=LOG_HEIGHT_LINES, state="disabled")
         self.log_box.pack(side="bottom", fill="x", padx=6, pady=(0, 4))
 
-        # left side: discovered topics, right side: device controls
+        # left: topics, right: device controls
         self.panes = ttk.PanedWindow(self.root, orient="horizontal")
         self.panes.pack(side="top", fill="both", expand=True, padx=6, pady=6)
         self.build_topic_tree()
 
-        # device name -> topics the panel has told it to subscribe to
+        # device -> topics sent by this panel
         self.tracked_subscriptions = {}
-        # device name -> topics the device itself reported (None until it reports)
+        # device -> topics reported by the device
         self.reported_subscriptions = {}
         self.build_device_panel()
 
-        # start talking to the broker; events come back through the queue
+        # connect; events come back through the queue
         self.events = queue.Queue()
         broker = self.config["broker"]
         self.set_status(f"Connecting to {broker['host']}:{broker['port']} as {broker['username']}...")
@@ -332,7 +332,7 @@ class ControlPanelApp:
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=self.topic_tree.yview)
         self.topic_tree.configure(yscrollcommand=scrollbar.set)
 
-        # the topic that subscribe / unsubscribe will use; can also be typed by hand
+        # topic to (un)subscribe, can be typed
         selected_row = ttk.Frame(frame)
         selected_row.pack(side="bottom", fill="x", padx=4, pady=4)
         ttk.Label(selected_row, text="Selected topic:").pack(side="left")
@@ -344,7 +344,7 @@ class ControlPanelApp:
         self.topic_tree.pack(side="left", fill="both", expand=True)
         self.topic_tree.bind("<<TreeviewSelect>>", self.on_topic_selected)
 
-        # full topic path of a node -> message count received on exactly that topic
+        # topic -> message count
         self.topic_counts = {}
 
     def ensure_topic_node(self, topic):
@@ -407,7 +407,7 @@ class ControlPanelApp:
         frame = ttk.LabelFrame(self.panes, text="Device control")
         self.panes.add(frame, weight=2)
 
-        # device picker; editable so a device not in config.json can be typed in
+        # device picker, can be typed
         ttk.Label(frame, text="Device:").pack(anchor="w", padx=6, pady=(6, 0))
         self.device_name = tk.StringVar(value=self.config["devices"][0] if self.config["devices"] else "")
         self.device_picker = ttk.Combobox(frame, textvariable=self.device_name,
@@ -416,7 +416,7 @@ class ControlPanelApp:
         self.device_picker.bind("<<ComboboxSelected>>", lambda event: self.refresh_device_view())
         self.device_picker.bind("<KeyRelease>", lambda event: self.refresh_device_view())
 
-        # shows exactly where the control messages will go
+        # where commands are sent
         self.control_topic_text = tk.StringVar()
         ttk.Label(frame, textvariable=self.control_topic_text, foreground="gray").pack(anchor="w", padx=6)
 
@@ -429,7 +429,7 @@ class ControlPanelApp:
                    command=lambda: self.send_command(UNSUBSCRIBE_COMMAND, self.selected_topic.get())
                    ).pack(side="left", expand=True, fill="x", padx=(4, 0))
 
-        # the device's subscriptions
+        # device's subscriptions
         self.subscription_source = tk.StringVar()
         ttk.Label(frame, textvariable=self.subscription_source).pack(anchor="w", padx=6, pady=(6, 0))
         self.subscription_list = tk.Listbox(frame, height=10)
@@ -437,7 +437,7 @@ class ControlPanelApp:
         ttk.Button(frame, text="Unsubscribe from highlighted subscription",
                    command=self.unsubscribe_highlighted).pack(fill="x", padx=6, pady=6)
 
-        # defaults from config.json: send them to the device, or replace them
+        # defaults from config.json
         defaults = ttk.LabelFrame(frame, text="Defaults (config.json)")
         defaults.pack(fill="x", padx=6, pady=(0, 6))
         self.defaults_text = tk.StringVar()
@@ -591,7 +591,7 @@ class ControlPanelApp:
             return False
         self.log(f"Sent {control_topic} <- {topic}")
 
-        # remember what we asked for, in case the device does not report back
+        # remember what we sent
         tracked = self.tracked_subscriptions.setdefault(device, [])
         if command == SUBSCRIBE_COMMAND and topic not in tracked:
             tracked.append(topic)
@@ -694,8 +694,7 @@ class ControlPanelApp:
         self.set_status(f"Connected to {broker['host']} as {broker['username']}")
         self.log("Connected to broker")
 
-        # listen to everything in the class so the topic list can be built;
-        # done on every connect because subscriptions are lost when the connection drops
+        # listen to the whole class (again after every reconnect)
         listen_topic = self.config["root_topic"] + TOPIC_SEPARATOR + MULTI_LEVEL_WILDCARD
         self.mqtt.subscribe(listen_topic)
         self.log(f"Listening on {listen_topic}")

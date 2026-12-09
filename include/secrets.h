@@ -11,18 +11,15 @@
 #ifndef SECRETS_H
 #define SECRETS_H
 
-// Wi-Fi network the device connects to
+// Wi-Fi
 #define WIFI_SSID "WIFI_NAME_HERE"
 #define WIFI_PASSWORD "WIFI_PASSWORD_HERE"
 
-// MQTT login of this device; the username is also the device name
-// used in its topics (SENG3030/Friday/<username>/...)
+// MQTT login (username = device name in topics)
 #define MQTT_USERNAME "MQTT_USERNAME_HERE"
 #define MQTT_PASSWORD "MQTT_PASSWORD_HERE"
 
-// Username of the Control Panel whose subscribe / unsubscribe
-// commands this device obeys:
-// SENG3030/Friday/<CONTROLLER_USERNAME>/<MQTT_USERNAME>/subscribe
+// Control Panel username this device obeys
 #define CONTROLLER_USERNAME "cchien0616"
 
 #endif

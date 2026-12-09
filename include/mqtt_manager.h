@@ -14,8 +14,7 @@
 
 #include <Arduino.h>
 
-// Every topic of the class lives under this root. The broker refuses
-// topics outside of it, so the Control Panel commands use it as well.
+// class topic root (the broker refuses others)
 #define MQTT_TOPIC_ROOT "SENG3030/Friday"
 
 int isMqttConnected(void);

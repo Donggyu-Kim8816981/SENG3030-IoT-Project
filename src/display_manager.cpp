@@ -162,8 +162,7 @@ void updateDisplay(void)
 
         if (latestMessage != NULL)
         {
-            // If unlocked, the new topic becomes
-            // the displayed topic
+            // Unlocked: show the new topic
             if (!displayLocked)
             {
                 activeMessageIndex =
@@ -174,8 +173,7 @@ void updateDisplay(void)
                 displayDirty = 1;
             }
 
-            // If locked, only update the screen
-            // when the same topic sends new data
+            // Locked: update only for the same topic
             else
             {
                 activeMessage =
@@ -224,8 +222,7 @@ void unlockDisplay(void)
 
     activeMessageIndex = -1;
 
-    // Keep the current screen visible.
-    // The next MQTT message will replace it.
+    // Screen stays until the next message
 }
 
 /*
@@ -263,9 +260,7 @@ void setDisplayBackgroundColor(
     {
         backgroundColor = color;
 
-        // Part 1 may clear the whole screen
-        // when sending status changes.
-        // Redraw our message area afterwards.
+        // Redraw the message on the new colour
         displayDirty = 1;
     }
 }
@@ -470,7 +465,7 @@ static void buildTopicLines(
     start = topic;
 
 
-    // Keep the last part of long MQTT topics
+    // Keep the end of long topics
     if (
         topicLength >
         MAX_TOPIC_DISPLAY_CHARS

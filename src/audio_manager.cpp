@@ -21,7 +21,7 @@
 #include "mic_manager.h"
 
 
-// if no new piece arrives for this long, play what has arrived
+// wait this long for the next piece
 #define AUDIO_WAIT_MS 1000UL
 
 #define SPEAKER_VOLUME 255
@@ -34,10 +34,10 @@ static size_t audioBytesReceived = 0;
 
 static int audioReady = 0;
 
-// a clip from another device is arriving into the ring buffer
+// a received clip is arriving
 static int audioReceiving = 0;
 
-// a received clip is playing from the ring buffer
+// a received clip is playing
 static int audioPlaying = 0;
 
 static unsigned long lastPieceTime = 0;
@@ -106,7 +106,7 @@ void storePartnerAudio(
         return;
     }
 
-    // The last clip is still playing from the buffer, skip this piece
+    // Still playing the last clip
     if (audioPlaying)
     {
         return;
@@ -115,7 +115,7 @@ void storePartnerAudio(
     maximumBytes =
         getMicBufferBytes();
 
-    // Ignore data that would exceed the audio buffer
+    // Too big for the buffer
     if (
         audioBytesReceived +
         length >
@@ -129,7 +129,7 @@ void storePartnerAudio(
         return;
     }
 
-    // First piece of a new clip: stop recording so it is not overwritten
+    // First piece: stop recording
     if (audioBytesReceived == 0)
     {
         M5.Mic.end();
@@ -155,7 +155,7 @@ void storePartnerAudio(
 
     lastPieceTime = millis();
 
-    // Mark the clip ready when the buffer is full
+    // Buffer full: clip is ready
     if (
         audioBytesReceived >=
         maximumBytes
@@ -181,7 +181,7 @@ void updateAudio(void)
 {
     int16_t *audioData;
 
-    // The speaker has finished and no clip is coming in: record again
+    // Speaker done: record again
     if (
         speakerOn &&
         !M5.Speaker.isPlaying() &&
@@ -191,7 +191,7 @@ void updateAudio(void)
         turnOnMic();
     }
 
-    // The meta message never came, so play what arrived
+    // No meta message: play what arrived
     if (
         audioReceiving &&
         millis() - lastPieceTime >=
@@ -388,7 +388,7 @@ void turnOnMic(void)
 
     speakerOn = 0;
 
-    // A clip from someone else just played: clear it
+    // Clear the played clip
     if (audioPlaying)
     {
         audioData = getMicBuffer();
